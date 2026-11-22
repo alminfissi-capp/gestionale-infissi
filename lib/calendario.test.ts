@@ -16,6 +16,7 @@ import {
   settimaneDelMese,
   raggruppaPerGiorno,
   messaggioAppuntamento,
+  normalizzaOrari,
 } from '@/lib/calendario'
 import { ASPETTO_TIPO, ORARI_LAVORO_DEFAULT } from '@/types/calendario'
 import type { Chiusura, OrariLavoro } from '@/types/calendario'
@@ -113,7 +114,7 @@ describe('fasciaGriglia', () => {
 
   it('ignora i giorni chiusi nel calcolo', () => {
     const orari: OrariLavoro = ORARI_LAVORO_DEFAULT.map((g, i) =>
-      i === 6 ? { aperto: false, apertura: '05:00', chiusura: '23:00' } : g
+      i === 6 ? { ...g, aperto: false, apertura: '05:00', chiusura: '23:00' } : g
     )
     expect(fasciaGriglia(orari)).toEqual({ inizio: '08:00', fine: '19:00' })
   })
@@ -475,5 +476,44 @@ describe('messaggioAppuntamento', () => {
   it('le note finiscono nel messaggio quando ci sono', () => {
     expect(messaggioAppuntamento({ ...base, note: 'Portare i campioni' }))
       .toContain('Portare i campioni')
+  })
+})
+
+describe('normalizzaOrari — pausa pranzo', () => {
+  const settimana = (giorno: Record<string, unknown>) => Array.from({ length: 7 }, () => giorno)
+
+  it('un giorno salvato senza pausa resta senza pausa', () => {
+    const o = normalizzaOrari(settimana({ aperto: true, apertura: '08:00', chiusura: '18:00' }))
+    expect(o[0].pausa_inizio).toBeNull()
+    expect(o[0].pausa_fine).toBeNull()
+  })
+
+  it('una pausa dentro l’orario si conserva', () => {
+    const o = normalizzaOrari(settimana({
+      aperto: true, apertura: '08:00', chiusura: '18:00', pausa_inizio: '13:00', pausa_fine: '14:00',
+    }))
+    expect(o[0].pausa_inizio).toBe('13:00')
+    expect(o[0].pausa_fine).toBe('14:00')
+  })
+
+  it('una pausa invertita si scarta', () => {
+    const o = normalizzaOrari(settimana({
+      aperto: true, apertura: '08:00', chiusura: '18:00', pausa_inizio: '14:00', pausa_fine: '13:00',
+    }))
+    expect(o[0].pausa_inizio).toBeNull()
+    expect(o[0].pausa_fine).toBeNull()
+  })
+
+  it('una pausa fuori dall’orario si scarta', () => {
+    const o = normalizzaOrari(settimana({
+      aperto: true, apertura: '08:00', chiusura: '18:00', pausa_inizio: '19:00', pausa_fine: '20:00',
+    }))
+    expect(o[0].pausa_inizio).toBeNull()
+    expect(o[0].pausa_fine).toBeNull()
+  })
+
+  it('i valori di partenza hanno la pausa 13–14', () => {
+    expect(ORARI_LAVORO_DEFAULT[0].pausa_inizio).toBe('13:00')
+    expect(ORARI_LAVORO_DEFAULT[0].pausa_fine).toBe('14:00')
   })
 })

@@ -1,6 +1,39 @@
 // lib/calendario.ts
-import { aspettoDi, GIORNI_SETTIMANA } from '@/types/calendario'
-import type { AspettiTipo, Chiusura, OrariLavoro } from '@/types/calendario'
+import { aspettoDi, GIORNI_SETTIMANA, ORARI_LAVORO_DEFAULT } from '@/types/calendario'
+import type { AspettiTipo, Chiusura, OrariLavoro, OrarioGiorno } from '@/types/calendario'
+
+const RE_ORA = /^([01]\d|2[0-3]):([0-5]\d)$/
+
+const oraValida = (v: unknown): v is string => typeof v === 'string' && RE_ORA.test(v)
+
+/**
+ * Normalizza quello che arriva dal database o dal form in sette giorni validi.
+ * Un JSON malformato non deve mai far esplodere il calendario: si ripiega
+ * sui valori di partenza. La pausa pranzo vale solo se sta dentro l'orario
+ * e ha la fine dopo l'inizio, altrimenti sparisce (tutte e due le ore):
+ * una pausa a meta' farebbe contare al cronometro ore a caso.
+ */
+export function normalizzaOrari(grezzo: unknown): OrariLavoro {
+  if (!Array.isArray(grezzo) || grezzo.length !== 7) return ORARI_LAVORO_DEFAULT
+  return grezzo.map((g, i): OrarioGiorno => {
+    const base = ORARI_LAVORO_DEFAULT[i]
+    if (typeof g !== 'object' || g === null) return base
+    const o = g as Record<string, unknown>
+    const apertura = oraValida(o.apertura) ? o.apertura : base.apertura
+    const chiusuraGrezza = oraValida(o.chiusura) ? o.chiusura : base.chiusura
+    const chiusura = chiusuraGrezza > apertura ? chiusuraGrezza : base.chiusura
+    const pausaValida =
+      oraValida(o.pausa_inizio) && oraValida(o.pausa_fine) &&
+      apertura < o.pausa_inizio && o.pausa_inizio < o.pausa_fine && o.pausa_fine < chiusura
+    return {
+      aperto: typeof o.aperto === 'boolean' ? o.aperto : base.aperto,
+      apertura,
+      chiusura,
+      pausa_inizio: pausaValida ? (o.pausa_inizio as string) : null,
+      pausa_fine: pausaValida ? (o.pausa_fine as string) : null,
+    }
+  })
+}
 
 /** 'HH:MM' o 'HH:MM:SS' → minuti dalla mezzanotte. */
 export function minutiDaOra(ora: string): number {
