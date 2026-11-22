@@ -14,8 +14,12 @@ import { setStatoOrdine } from '@/actions/produzione'
 import { usePdfOrdine } from './usePdfOrdine'
 import DialogEvento, { type NuovoEvento } from '@/components/calendario/DialogEvento'
 import { formattaDurata } from '@/lib/avanzamento'
+import { statoGiorno } from '@/lib/calendario'
+import { fineGiornata, secondiLavorativi } from '@/lib/cronometro'
 import { aspettoDi, STATO_EVENTO_LABEL } from '@/types/calendario'
-import type { EventoConContesto, StatoEvento, TipoAttivita } from '@/types/calendario'
+import type {
+  Chiusura, EventoConContesto, OrariLavoro, StatoEvento, TipoAttivita,
+} from '@/types/calendario'
 import type { CommessaOpzione } from '@/types/produzione'
 import type { AttivitaCommessa as StatoAttivita } from '@/hooks/useAttivitaCommessa'
 
@@ -32,14 +36,28 @@ const giornoBreve = (data: string): string => {
 }
 
 /**
- * Tempo lavorato: quello gia' accumulato piu' la sessione aperta adesso.
+ * Tempo lavorato: quello gia' accumulato piu' la sessione aperta adesso, contata
+ * con la stessa regola del database (solo ore di lavoro, mai oltre la chiusura
+ * del giorno in cui e' partita): in pausa e dopo le 18 il numero si ferma.
  * `ora` arriva dal battito del componente, cosi' il numero sale da solo.
  */
-const secondiLavorati = (evento: EventoConContesto, ora: number): number => {
-  const aperta = evento.avviato_at
-    ? Math.max(0, (ora - new Date(evento.avviato_at).getTime()) / 1000)
-    : 0
-  return evento.secondi_lavorati + aperta
+const secondiLavorati = (
+  evento: EventoConContesto,
+  ora: number,
+  orari: OrariLavoro | null,
+  chiusure: Chiusura[]
+): number => {
+  if (!evento.avviato_at || !orari) return evento.secondi_lavorati
+  const inizio = new Date(evento.avviato_at).getTime()
+  const fine = Math.min(ora, fineGiornata(inizio, orari, chiusure))
+  return evento.secondi_lavorati + secondiLavorativi(inizio, fine, orari, chiusure)
+}
+
+/** Ora di apertura del giorno dell'evento, per "Riparte alle 08:00". */
+const aperturaDel = (data: string, orari: OrariLavoro | null, chiusure: Chiusura[]): string | null => {
+  if (!orari) return null
+  const stato = statoGiorno(data, orari, chiusure)
+  return stato.aperto ? stato.apertura : null
 }
 
 const oreBrevi = (evento: EventoConContesto): string =>
@@ -67,7 +85,7 @@ export default function AttivitaCommessa({
   /** Stato condiviso con l'anello di avanzamento (`useAttivitaCommessa`). */
   attivita: StatoAttivita
 }) {
-  const { eventi, tipi, aspetti, caricamento, salvando, cambiaStato, ricarica } = attivita
+  const { eventi, tipi, aspetti, orari, chiusure, caricamento, salvando, cambiaStato, ricarica } = attivita
   const [inModifica, setInModifica] = useState<EventoConContesto | null>(null)
   const [nuovo, setNuovo] = useState<NuovoEvento | null>(null)
   const router = useRouter()
@@ -198,6 +216,11 @@ export default function AttivitaCommessa({
                       {STATO_EVENTO_LABEL[evento.stato]}
                     </span>
                   )}
+                  {evento.avvio_automatico && aperturaDel(evento.data, orari, chiusure) && (
+                    <span className="shrink-0 rounded-full bg-black/15 px-1.5 py-0.5 text-[10px] font-medium">
+                      Riparte alle {aperturaDel(evento.data, orari, chiusure)}
+                    </span>
+                  )}
                 </div>
 
                 {(evento.avviato_at !== null || evento.secondi_lavorati > 0) && (
@@ -205,7 +228,7 @@ export default function AttivitaCommessa({
                     {evento.avviato_at !== null && (
                       <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-current" />
                     )}
-                    {formattaDurata(secondiLavorati(evento, ora))}
+                    {formattaDurata(secondiLavorati(evento, ora, orari, chiusure))}
                   </span>
                 )}
 

@@ -2,11 +2,13 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
-import { getEventiCommessa, getTipiAttivita, setStatoEvento } from '@/actions/calendario'
+import {
+  getChiusure, getEventiCommessa, getOrariLavoro, getTipiAttivita, setStatoEvento,
+} from '@/actions/calendario'
 import { calcolaAvanzamento } from '@/lib/avanzamento'
 import type { Avanzamento } from '@/lib/avanzamento'
 import type {
-  AspettiTipo, EventoConContesto, StatoEvento, TipoAttivita,
+  AspettiTipo, Chiusura, EventoConContesto, OrariLavoro, StatoEvento, TipoAttivita,
 } from '@/types/calendario'
 
 /**
@@ -19,6 +21,9 @@ export type AttivitaCommessa = {
   tipi: TipoAttivita[]
   /** Chiave del tipo -> colori, come li vuole il calendario. */
   aspetti: AspettiTipo
+  /** Orari e chiusure: il cronometro a schermo conta solo le ore di lavoro. Null finche' non arrivano. */
+  orari: OrariLavoro | null
+  chiusure: Chiusura[]
   avanzamento: Avanzamento
   caricamento: boolean
   /** Id dell'attività il cui stato si sta salvando, se ce n'è una. */
@@ -30,14 +35,20 @@ export type AttivitaCommessa = {
 export function useAttivitaCommessa(commessaId: string): AttivitaCommessa {
   const [eventi, setEventi] = useState<EventoConContesto[]>([])
   const [tipi, setTipi] = useState<TipoAttivita[]>([])
+  const [orari, setOrari] = useState<OrariLavoro | null>(null)
+  const [chiusure, setChiusure] = useState<Chiusura[]>([])
   const [caricamento, setCaricamento] = useState(true)
   const [salvando, setSalvando] = useState<string | null>(null)
 
   const ricarica = useCallback(async () => {
     try {
-      const [e, t] = await Promise.all([getEventiCommessa(commessaId), getTipiAttivita()])
+      const [e, t, o, c] = await Promise.all([
+        getEventiCommessa(commessaId), getTipiAttivita(), getOrariLavoro(), getChiusure(),
+      ])
       setEventi(e)
       setTipi(t)
+      setOrari(o)
+      setChiusure(c)
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Errore nel caricamento delle attività')
     } finally {
@@ -72,6 +83,7 @@ export function useAttivitaCommessa(commessaId: string): AttivitaCommessa {
       const provvisorio = {
         stato,
         avviato_at: stato === 'in_corso' ? new Date().toISOString() : null,
+        avvio_automatico: false,
       }
       setEventi((prec) => prec.map((e) => (e.id === evento.id ? { ...e, ...provvisorio } : e)))
       try {
@@ -85,6 +97,7 @@ export function useAttivitaCommessa(commessaId: string): AttivitaCommessa {
                 stato: evento.stato,
                 avviato_at: evento.avviato_at,
                 secondi_lavorati: evento.secondi_lavorati,
+                avvio_automatico: evento.avvio_automatico,
               }
             : e))
         )
@@ -96,5 +109,5 @@ export function useAttivitaCommessa(commessaId: string): AttivitaCommessa {
     []
   )
 
-  return { eventi, tipi, aspetti, avanzamento, caricamento, salvando, cambiaStato, ricarica }
+  return { eventi, tipi, aspetti, orari, chiusure, avanzamento, caricamento, salvando, cambiaStato, ricarica }
 }

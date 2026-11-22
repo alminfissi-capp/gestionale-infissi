@@ -180,6 +180,8 @@ export type EventoCalendario = {
   avviato_at: string | null
   /** Tempo gia' accumulato nelle sessioni chiuse, in secondi. */
   secondi_lavorati: number
+  /** Il giro automatico lo avviera' all'apertura del suo giorno (catena). */
+  avvio_automatico: boolean
   avvisato_email_at: string | null
   avvisato_whatsapp_at: string | null
   created_by: string | null
