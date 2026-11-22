@@ -8,10 +8,10 @@ import { createClient } from '@/lib/supabase/server'
 import { getOrgId } from '@/lib/auth'
 import { getMyPermissions, requireAccesso } from '@/lib/permessi'
 import { getSettings } from '@/actions/impostazioni'
-import { aggiungiGiorni, espandiCatena, messaggioAppuntamento } from '@/lib/calendario'
+import { aggiungiGiorni, espandiCatena, messaggioAppuntamento, normalizzaOrari } from '@/lib/calendario'
 import { filtraClienti } from '@/lib/ricerca-clienti'
 import {
-  ANNO_RICORRENTE, ASPETTO_TIPO, aspettoDi, ORARI_LAVORO_DEFAULT, TIPI_DEFAULT,
+  ANNO_RICORRENTE, ASPETTO_TIPO, aspettoDi, TIPI_DEFAULT,
 } from '@/types/calendario'
 import { STATI_COMMESSA_PRODUZIONE } from '@/types/produzione'
 import type { CommessaOpzione } from '@/types/produzione'
@@ -22,36 +22,10 @@ import type {
   Chiusura,
   ChiusuraInput,
   OrariLavoro,
-  OrarioGiorno,
   EventoConContesto,
   EventoInput,
   StatoEvento,
 } from '@/types/calendario'
-
-const RE_ORA = /^([01]\d|2[0-3]):([0-5]\d)$/
-
-/**
- * Normalizza quello che arriva dal database o dal form in sette giorni validi.
- * Un JSON malformato non deve mai far esplodere il calendario: si ripiega
- * sui valori di partenza.
- */
-function normalizzaOrari(grezzo: unknown): OrariLavoro {
-  if (!Array.isArray(grezzo) || grezzo.length !== 7) return ORARI_LAVORO_DEFAULT
-  return grezzo.map((g, i): OrarioGiorno => {
-    const base = ORARI_LAVORO_DEFAULT[i]
-    if (typeof g !== 'object' || g === null) return base
-    const o = g as Record<string, unknown>
-    const apertura = typeof o.apertura === 'string' && RE_ORA.test(o.apertura)
-      ? o.apertura : base.apertura
-    const chiusura = typeof o.chiusura === 'string' && RE_ORA.test(o.chiusura)
-      ? o.chiusura : base.chiusura
-    return {
-      aperto: typeof o.aperto === 'boolean' ? o.aperto : base.aperto,
-      apertura,
-      chiusura: chiusura > apertura ? chiusura : base.chiusura,
-    }
-  })
-}
 
 export async function getOrariLavoro(): Promise<OrariLavoro> {
   const settings = await getSettings()

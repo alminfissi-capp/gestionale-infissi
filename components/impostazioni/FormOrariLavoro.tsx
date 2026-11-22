@@ -27,6 +27,14 @@ export default function FormOrariLavoro({ iniziali }: { iniziali: OrariLavoro })
       toast.error('La chiusura deve venire dopo l’apertura')
       return
     }
+    const pausaFuori = orari.find(
+      (g) => g.aperto && g.pausa_inizio !== null && g.pausa_fine !== null &&
+        !(g.apertura < g.pausa_inizio && g.pausa_inizio < g.pausa_fine && g.pausa_fine < g.chiusura)
+    )
+    if (pausaFuori) {
+      toast.error('La pausa deve stare dentro l’orario di lavoro')
+      return
+    }
     setLoading(true)
     try {
       await setOrariLavoro(orari)
@@ -42,7 +50,7 @@ export default function FormOrariLavoro({ iniziali }: { iniziali: OrariLavoro })
   return (
     <form onSubmit={handleSubmit} className="space-y-3">
       {orari.map((giorno, i) => (
-        <div key={GIORNI_SETTIMANA[i]} className="flex items-center gap-3">
+        <div key={GIORNI_SETTIMANA[i]} className="flex flex-wrap items-center gap-3">
           <div className="w-28 text-sm text-gray-700 dark:text-gray-300">
             {GIORNI_SETTIMANA[i]}
           </div>
@@ -52,7 +60,7 @@ export default function FormOrariLavoro({ iniziali }: { iniziali: OrariLavoro })
             aria-label={`${GIORNI_SETTIMANA[i]} aperto`}
           />
           {giorno.aperto ? (
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <Input
                 type="time"
                 value={giorno.apertura}
@@ -66,6 +74,35 @@ export default function FormOrariLavoro({ iniziali }: { iniziali: OrariLavoro })
                 onChange={(e) => aggiorna(i, { chiusura: e.target.value })}
                 className="w-32"
               />
+              <div className="ml-3 flex items-center gap-2">
+                <Switch
+                  checked={giorno.pausa_inizio !== null}
+                  onCheckedChange={(conPausa) =>
+                    aggiorna(i, conPausa
+                      ? { pausa_inizio: '13:00', pausa_fine: '14:00' }
+                      : { pausa_inizio: null, pausa_fine: null })
+                  }
+                  aria-label={`${GIORNI_SETTIMANA[i]} pausa pranzo`}
+                />
+                <span className="text-sm text-gray-500 dark:text-gray-400">Pausa</span>
+                {giorno.pausa_inizio !== null && giorno.pausa_fine !== null && (
+                  <>
+                    <Input
+                      type="time"
+                      value={giorno.pausa_inizio}
+                      onChange={(e) => aggiorna(i, { pausa_inizio: e.target.value })}
+                      className="w-32"
+                    />
+                    <span className="text-gray-400">→</span>
+                    <Input
+                      type="time"
+                      value={giorno.pausa_fine}
+                      onChange={(e) => aggiorna(i, { pausa_fine: e.target.value })}
+                      className="w-32"
+                    />
+                  </>
+                )}
+              </div>
             </div>
           ) : (
             <span className="text-sm text-gray-400">chiuso</span>

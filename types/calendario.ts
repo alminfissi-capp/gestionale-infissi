@@ -224,19 +224,25 @@ export type OrarioGiorno = {
   /** 'HH:MM' */
   apertura: string
   chiusura: string
+  /**
+   * Pausa pranzo 'HH:MM': il cronometro delle attivita' non conta questa
+   * fascia. Null = nessuna pausa. Sempre entrambe o nessuna.
+   */
+  pausa_inizio: string | null
+  pausa_fine: string | null
 }
 
 /** Sette elementi, indice 0 = lunedi'. */
 export type OrariLavoro = OrarioGiorno[]
 
 export const ORARI_LAVORO_DEFAULT: OrariLavoro = [
-  { aperto: true,  apertura: '08:00', chiusura: '19:00' },
-  { aperto: true,  apertura: '08:00', chiusura: '19:00' },
-  { aperto: true,  apertura: '08:00', chiusura: '19:00' },
-  { aperto: true,  apertura: '08:00', chiusura: '19:00' },
-  { aperto: true,  apertura: '08:00', chiusura: '19:00' },
-  { aperto: true,  apertura: '08:00', chiusura: '12:30' },
-  { aperto: false, apertura: '08:00', chiusura: '19:00' },
+  { aperto: true,  apertura: '08:00', chiusura: '19:00', pausa_inizio: '13:00', pausa_fine: '14:00' },
+  { aperto: true,  apertura: '08:00', chiusura: '19:00', pausa_inizio: '13:00', pausa_fine: '14:00' },
+  { aperto: true,  apertura: '08:00', chiusura: '19:00', pausa_inizio: '13:00', pausa_fine: '14:00' },
+  { aperto: true,  apertura: '08:00', chiusura: '19:00', pausa_inizio: '13:00', pausa_fine: '14:00' },
+  { aperto: true,  apertura: '08:00', chiusura: '19:00', pausa_inizio: '13:00', pausa_fine: '14:00' },
+  { aperto: true,  apertura: '08:00', chiusura: '12:30', pausa_inizio: null,    pausa_fine: null },
+  { aperto: false, apertura: '08:00', chiusura: '19:00', pausa_inizio: null,    pausa_fine: null },
 ]
 
 export const GIORNI_SETTIMANA = [
