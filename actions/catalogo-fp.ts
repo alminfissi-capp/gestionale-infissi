@@ -7,6 +7,7 @@ import { selectAll } from '@/lib/supabase/paginate'
 import { pulisciRicerca, rigaAccessorio, rigaColore, rigaProfilo, rigaVetro } from '@/lib/fppro/catalogo'
 import { gruppoDaDati } from '@/lib/fppro/kit-catalogo'
 import { elencoNomiBrevi, type GruppoNomiBrevi } from '@/lib/fppro/nomi-brevi'
+import { intervalloPagina } from '@/lib/paginazione'
 import {
   TABELLE_CONTEGGIO,
   type CatalogoFpStato, type FiltriStrutture, type RichiestaPonte, type RigaCatalogo, type SerieFp,
@@ -14,7 +15,6 @@ import {
 } from '@/types/fppro'
 
 const CAMPI_RICHIESTA = 'id, tipo, stato, automatica, created_at, iniziata_at, finita_at, errore, esito'
-const LIMITE_RISULTATI = 50
 
 export async function getCatalogoFpStato(): Promise<CatalogoFpStato> {
   const supabase = await createClient()
@@ -77,34 +77,40 @@ export async function richiediSincronizzazione(): Promise<{ richiesta: Richiesta
   return { richiesta: aperta as RichiestaPonte }
 }
 
-/** Gli errori tornano come testo: un'eccezione arriverebbe al browser come messaggio generico. */
+/**
+ * Una pagina del catalogo (60 righe) piu' il totale: niente tagli, tutte le voci si
+ * raggiungono pagina per pagina. Gli errori tornano come testo: un'eccezione arriverebbe
+ * al browser come messaggio generico.
+ */
 export async function cercaCatalogo(
   tipo: TipoCatalogo,
   testo: string,
-): Promise<{ righe: RigaCatalogo[] } | { errore: string }> {
+  pagina = 1,
+): Promise<{ righe: RigaCatalogo[]; totale: number } | { errore: string }> {
   try {
-    return { righe: await cerca(tipo, testo) }
+    return await cerca(tipo, testo, pagina)
   } catch (e) {
     return { errore: e instanceof Error ? e.message : 'Ricerca non riuscita' }
   }
 }
 
-async function cerca(tipo: TipoCatalogo, testo: string): Promise<RigaCatalogo[]> {
+async function cerca(tipo: TipoCatalogo, testo: string, pagina: number): Promise<{ righe: RigaCatalogo[]; totale: number }> {
   const supabase = await createClient()
   const orgId = await getOrgId()
   const q = pulisciRicerca(testo)
   const filtro = (campi: string[]) => campi.map(c => `${c}.ilike.%${q}%`).join(',')
+  const [inizio, fine] = intervalloPagina(pagina)
 
   if (tipo === 'profili') {
     let query = supabase.from('fp_profili')
-      .select('id, fp_id, codice, descrizione, kg_ml, serie_fp_id')
-      .eq('organization_id', orgId).eq('presente', true).order('codice').limit(LIMITE_RISULTATI)
+      .select('id, fp_id, codice, descrizione, kg_ml, serie_fp_id', { count: 'exact' })
+      .eq('organization_id', orgId).eq('presente', true).order('codice').order('id')
     if (q) query = query.or(filtro(['codice', 'descrizione']))
-    const { data: profili, error } = await query
+    const { data: profili, error, count } = await query.range(inizio, fine)
     if (error) throw new Error(error.message)
-    if (!profili?.length) return []
+    if (!profili?.length) return { righe: [], totale: count ?? 0 }
 
-    // 50 profili x fino a ~20 colori sfiorano il tetto di 1000 righe di PostgREST:
+    // 60 profili x fino a ~20 colori sfiorano il tetto di 1000 righe di PostgREST:
     // senza paginare i prezzi tornerebbero troncati in silenzio.
     const ids = profili.map(p => p.fp_id)
     const [costi, { data: serie, error: e3 }] = await Promise.all([
@@ -117,44 +123,46 @@ async function cerca(tipo: TipoCatalogo, testo: string): Promise<RigaCatalogo[]>
     ])
     if (e3) throw new Error(e3.message)
     const nomeSerie = new Map((serie ?? []).map(s => [s.fp_id, s.nome]))
-    return profili.map(p => rigaProfilo(
-      p,
-      p.serie_fp_id === null ? null : nomeSerie.get(p.serie_fp_id) ?? null,
-      costi.filter(c => c.profilo_fp_id === p.fp_id),
-    ))
+    return {
+      righe: profili.map(p => rigaProfilo(
+        p,
+        p.serie_fp_id === null ? null : nomeSerie.get(p.serie_fp_id) ?? null,
+        costi.filter(c => c.profilo_fp_id === p.fp_id),
+      )),
+      totale: count ?? 0,
+    }
   }
 
   if (tipo === 'accessori') {
     let query = supabase.from('fp_accessori')
-      .select('id, codice, descrizione, serie, prezzo, unita_vendita')
-      .eq('organization_id', orgId).eq('presente', true).order('codice').limit(LIMITE_RISULTATI)
+      .select('id, codice, descrizione, serie, prezzo, unita_vendita', { count: 'exact' })
+      .eq('organization_id', orgId).eq('presente', true).order('codice').order('id')
     if (q) query = query.or(filtro(['codice', 'descrizione', 'serie']))
-    const { data, error } = await query
+    const { data, error, count } = await query.range(inizio, fine)
     if (error) throw new Error(error.message)
-    return (data ?? []).map(rigaAccessorio)
+    return { righe: (data ?? []).map(rigaAccessorio), totale: count ?? 0 }
   }
 
   if (tipo === 'vetri') {
     let query = supabase.from('fp_vetri')
-      .select('id, codice, descrizione, prezzo_mq, min_fatt, spessore')
-      .eq('organization_id', orgId).eq('presente', true).order('codice').limit(LIMITE_RISULTATI)
+      .select('id, codice, descrizione, prezzo_mq, min_fatt, spessore', { count: 'exact' })
+      .eq('organization_id', orgId).eq('presente', true).order('codice').order('id')
     if (q) query = query.or(filtro(['codice', 'descrizione']))
-    const { data, error } = await query
+    const { data, error, count } = await query.range(inizio, fine)
     if (error) throw new Error(error.message)
-    return (data ?? []).map(rigaVetro)
+    return { righe: (data ?? []).map(rigaVetro), totale: count ?? 0 }
   }
 
   let query = supabase.from('fp_colori')
-    .select('id, descrizione, costo_kg, per_profili, per_accessori, per_vetri')
-    .eq('organization_id', orgId).eq('presente', true).order('descrizione').limit(LIMITE_RISULTATI)
+    .select('id, descrizione, costo_kg, per_profili, per_accessori, per_vetri', { count: 'exact' })
+    .eq('organization_id', orgId).eq('presente', true).order('descrizione').order('id')
   if (q) query = query.ilike('descrizione', `%${q}%`)
-  const { data, error } = await query
+  const { data, error, count } = await query.range(inizio, fine)
   if (error) throw new Error(error.message)
-  return (data ?? []).map(rigaColore)
+  return { righe: (data ?? []).map(rigaColore), totale: count ?? 0 }
 }
 
 const CAMPI_STRUTTURA = 'id, percorso, cartella, nome, codice, descrizione, serie, l_nominale, h_nominale, immagine, errore'
-const LIMITE_STRUTTURE = 60
 
 type RigaStrutturaDb = Omit<StrutturaFpRiga, 'immagineUrl'> & { immagine: string | null }
 
@@ -183,20 +191,21 @@ export async function getFiltriStrutture(): Promise<FiltriStrutture> {
 }
 
 export async function cercaStrutture(
-  f: { serie: string | null; cartella: string | null; testo: string },
-): Promise<{ strutture: StrutturaFpRiga[] } | { errore: string }> {
+  f: { serie: string | null; cartella: string | null; testo: string; pagina?: number },
+): Promise<{ strutture: StrutturaFpRiga[]; totale: number } | { errore: string }> {
   try {
     const supabase = await createClient()
     const orgId = await getOrgId()
-    let query = supabase.from('fp_strutture').select(CAMPI_STRUTTURA)
-      .eq('organization_id', orgId).eq('presente', true).order('nome').limit(LIMITE_STRUTTURE)
+    let query = supabase.from('fp_strutture').select(CAMPI_STRUTTURA, { count: 'exact' })
+      .eq('organization_id', orgId).eq('presente', true).order('nome').order('id')
     if (f.serie) query = query.contains('serie', [f.serie])
     if (f.cartella) query = query.eq('cartella', f.cartella)
     const q = pulisciRicerca(f.testo)
     if (q) query = query.or(['nome', 'codice', 'descrizione', 'percorso'].map(c => `${c}.ilike.%${q}%`).join(','))
-    const { data, error } = await query
+    const [inizio, fine] = intervalloPagina(f.pagina ?? 1)
+    const { data, error, count } = await query.range(inizio, fine)
     if (error) return { errore: error.message }
-    return { strutture: await conImmagini((data ?? []) as RigaStrutturaDb[]) }
+    return { strutture: await conImmagini((data ?? []) as RigaStrutturaDb[]), totale: count ?? 0 }
   } catch (e) {
     return { errore: e instanceof Error ? e.message : 'Ricerca non riuscita' }
   }

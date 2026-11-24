@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { Input } from '@/components/ui/input'
+import Paginazione from '@/components/ui/paginazione'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { cercaStrutture, getFiltriStrutture } from '@/actions/catalogo-fp'
 import DettaglioStrutturaFp from './DettaglioStrutturaFp'
@@ -16,6 +17,8 @@ export default function StruttureFp() {
   const [cartella, setCartella] = useState<string>(TUTTE)
   const [testo, setTesto] = useState('')
   const [strutture, setStrutture] = useState<StrutturaFpRiga[]>([])
+  const [pagina, setPagina] = useState(1)
+  const [totale, setTotale] = useState(0)
   const [cercando, setCercando] = useState(true)
   const [aperta, setAperta] = useState<string | null>(null)
 
@@ -27,10 +30,10 @@ export default function StruttureFp() {
     let annullata = false
     const id = setTimeout(async () => {
       try {
-        const r = await cercaStrutture({ serie: serie === TUTTE ? null : serie, cartella: cartella === TUTTE ? null : cartella, testo })
+        const r = await cercaStrutture({ serie: serie === TUTTE ? null : serie, cartella: cartella === TUTTE ? null : cartella, testo, pagina })
         if (annullata) return
         if ('errore' in r) toast.error(r.errore)
-        else setStrutture(r.strutture)
+        else { setStrutture(r.strutture); setTotale(r.totale) }
       } catch {
         if (!annullata) toast.error('Ricerca non riuscita: controlla la connessione')
       } finally {
@@ -38,9 +41,15 @@ export default function StruttureFp() {
       }
     }, 300)
     return () => { annullata = true; clearTimeout(id) }
-  }, [serie, cartella, testo])
+  }, [serie, cartella, testo, pagina])
 
-  const cambia = (f: () => void) => { setCercando(true); f() }
+  // Un filtro nuovo riparte dalla prima pagina.
+  const cambia = (f: () => void) => { setCercando(true); setPagina(1); f() }
+  const vaiA = (p: number) => {
+    setCercando(true)
+    setPagina(p)
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
 
   return (
     <div className="space-y-3">
@@ -85,7 +94,7 @@ export default function StruttureFp() {
       {strutture.length === 0 && (
         <p className="text-center text-sm text-muted-foreground py-8">{cercando ? 'Ricerca…' : 'Nessuna struttura'}</p>
       )}
-      <p className="text-xs text-muted-foreground">Al massimo 60 strutture: usa serie, cartella o ricerca per restringere.</p>
+      <Paginazione pagina={pagina} totale={totale} onPagina={vaiA} voci="strutture" />
 
       <DettaglioStrutturaFp id={aperta} onChiudi={() => setAperta(null)} />
     </div>

@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import Paginazione from '@/components/ui/paginazione'
 import { cercaAccessoriFp, type AccessorioCatalogoFp, type SerieAccessoriFp } from '@/actions/rilievo-fp'
 
 interface Props {
@@ -26,18 +27,25 @@ export default function DialogAccessorioFp({ aperto, onChiudi, serie, onAggiungi
   const [nomeSerie, setNomeSerie] = useState('')
   const [testo, setTesto] = useState('')
   const [risultati, setRisultati] = useState<AccessorioCatalogoFp[] | null>(null)
+  const [totale, setTotale] = useState(0)
+  const [pagina, setPagina] = useState(1)
+  // Le pagine seguono l'ultima ricerca fatta, non il testo scritto e non ancora cercato.
+  const [ultima, setUltima] = useState({ marca: '', serie: '', testo: '' })
   const [inCorso, setInCorso] = useState(false)
 
   const marche = [...new Set(serie.map(s => s.marca))]
   const serieDelMarchio = serie.filter(s => !marca || s.marca === (marca === SENZA_MARCHIO ? '' : marca))
 
-  const cerca = async (f: { marca: string; serie: string; testo: string }) => {
-    if (!f.marca && !f.serie && !f.testo.trim()) { setRisultati(null); return }
+  const cerca = async (f: { marca: string; serie: string; testo: string }, p = 1) => {
+    if (!f.marca && !f.serie && !f.testo.trim()) { setRisultati(null); setTotale(0); return }
     setInCorso(true)
     try {
-      const r = await cercaAccessoriFp({ marca: f.marca === SENZA_MARCHIO ? '' : f.marca || null, serie: f.serie || null, testo: f.testo })
+      const r = await cercaAccessoriFp({ marca: f.marca === SENZA_MARCHIO ? '' : f.marca || null, serie: f.serie || null, testo: f.testo, pagina: p })
       if ('errore' in r) { toast.error(r.errore); return }
-      setRisultati(r)
+      setRisultati(r.voci)
+      setTotale(r.totale)
+      setPagina(p)
+      setUltima(f)
     } finally {
       setInCorso(false)
     }
@@ -77,7 +85,7 @@ export default function DialogAccessorioFp({ aperto, onChiudi, serie, onAggiungi
         {serie.length > 0 && marche.every(m => !m) && (
           <p className="text-xs text-amber-700">I marchi arrivano con la prossima sincronizzazione di FP PRO: per ora si sfoglia per serie.</p>
         )}
-        <div className="max-h-[50dvh] overflow-y-auto rounded-md border">
+        <div key={pagina} className="max-h-[50dvh] overflow-y-auto rounded-md border">
           {risultati === null && <p className="p-3 text-sm text-muted-foreground">Scegli una serie o cerca.</p>}
           {risultati?.length === 0 && <p className="p-3 text-sm text-muted-foreground">Nessun accessorio trovato.</p>}
           {risultati?.map(a => (
@@ -90,8 +98,11 @@ export default function DialogAccessorioFp({ aperto, onChiudi, serie, onAggiungi
               </span>
             </button>
           ))}
-          {risultati?.length === 100 && <p className="p-2 text-xs text-muted-foreground">Primi 100: restringi la ricerca.</p>}
         </div>
+        {risultati !== null && totale > 0 && (
+          <Paginazione pagina={pagina} totale={totale} voci="accessori"
+            onPagina={p => { void cerca(ultima, p) }} />
+        )}
       </DialogContent>
     </Dialog>
   )

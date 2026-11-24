@@ -7,6 +7,7 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
+import Paginazione from '@/components/ui/paginazione'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { cercaCatalogo, getCatalogoFpStato, richiediSincronizzazione } from '@/actions/catalogo-fp'
@@ -48,6 +49,8 @@ export default function CatalogoFpClient({ statoIniziale, serie }: Props) {
   const [tipo, setTipo] = useState<Scheda>('strutture')
   const [testo, setTesto] = useState('')
   const [righe, setRighe] = useState<RigaCatalogo[]>([])
+  const [pagina, setPagina] = useState(1)
+  const [totale, setTotale] = useState(0)
   const [cercando, setCercando] = useState(false)
 
   const richiesta = stato.ultimaRichiesta
@@ -86,13 +89,14 @@ export default function CatalogoFpClient({ statoIniziale, serie }: Props) {
     const id = setTimeout(async () => {
       setCercando(true)
       try {
-        const risultato = await cercaCatalogo(tipo, testo)
+        const risultato = await cercaCatalogo(tipo, testo, pagina)
         if (annullata) return
         if ('errore' in risultato) {
           toast.error(risultato.errore)
           return
         }
         setRighe(risultato.righe)
+        setTotale(risultato.totale)
       } catch {
         if (!annullata) toast.error('Ricerca non riuscita: controlla la connessione')
       } finally {
@@ -103,7 +107,7 @@ export default function CatalogoFpClient({ statoIniziale, serie }: Props) {
       annullata = true
       clearTimeout(id)
     }
-  }, [tipo, testo, stato.ultimaSyncAt])
+  }, [tipo, testo, pagina, stato.ultimaSyncAt])
 
   const sincronizza = () =>
     startInvio(async () => {
@@ -161,7 +165,7 @@ export default function CatalogoFpClient({ statoIniziale, serie }: Props) {
       </Card>
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <Tabs value={tipo} onValueChange={v => setTipo(v as Scheda)}>
+        <Tabs value={tipo} onValueChange={v => { setTipo(v as Scheda); setPagina(1) }}>
           <TabsList>
             {SCHEDE.map(s => <TabsTrigger key={s.valore} value={s.valore}>{s.etichetta}</TabsTrigger>)}
           </TabsList>
@@ -170,7 +174,7 @@ export default function CatalogoFpClient({ statoIniziale, serie }: Props) {
           className="sm:max-w-xs"
           placeholder="Cerca codice o descrizione"
           value={testo}
-          onChange={e => setTesto(e.target.value)}
+          onChange={e => { setTesto(e.target.value); setPagina(1) }}
         />}
       </div>
 
@@ -209,8 +213,10 @@ export default function CatalogoFpClient({ statoIniziale, serie }: Props) {
           </TableBody>
         </Table>
       </div>
+      <Paginazione pagina={pagina} totale={totale} voci="voci"
+        onPagina={p => { setPagina(p); window.scrollTo({ top: 0, behavior: 'smooth' }) }} />
       <p className="text-xs text-muted-foreground">
-        Al massimo 50 risultati: scrivi qualcosa per restringere la ricerca. Serie disponibili: {serie.map(s => s.nome).join(', ') || 'nessuna'}.
+        Serie disponibili: {serie.map(s => s.nome).join(', ') || 'nessuna'}.
       </p>
       </>}
     </div>
