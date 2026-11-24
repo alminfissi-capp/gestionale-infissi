@@ -6,6 +6,8 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { ChevronLeft, Folder, Star } from 'lucide-react'
 import { toast } from 'sonner'
 import { Input } from '@/components/ui/input'
+import Paginazione from '@/components/ui/paginazione'
+import { pagina as paginaDi } from '@/lib/paginazione'
 import { db } from '@/lib/db'
 import { impostaPreferenzaFp } from '@/actions/rilievo-fp'
 import ImmagineStruttura from './ImmagineStruttura'
@@ -27,6 +29,7 @@ export default function SceltaTipologia({ serie, onScegli }: Props) {
   }, [serie], [] as string[])
   const [cartella, setCartella] = useState('')
   const [testo, setTesto] = useState('')
+  const [numPagina, setNumPagina] = useState(1)
 
   const q = testo.trim().toLowerCase()
   const { sottocartelle, qui } = useMemo(() => {
@@ -43,7 +46,12 @@ export default function SceltaTipologia({ serie, onScegli }: Props) {
   }, [strutture, cartella])
 
   const inEvidenza = strutture.filter(s => preferite.has(s.id) || recenti.includes(s.id))
-  const trovate = q.length >= 2 ? strutture.filter(s => `${s.nome} ${s.codice ?? ''} ${s.percorso}`.toLowerCase().includes(q)).slice(0, 60) : []
+  const trovate = q.length >= 2 ? strutture.filter(s => `${s.nome} ${s.codice ?? ''} ${s.percorso}`.toLowerCase().includes(q)) : []
+  // 60 alla volta, ma tutte raggiungibili pagina per pagina (ricerca o cartella).
+  const elenco = q.length >= 2 ? trovate : qui
+  const vista = paginaDi(elenco, numPagina)
+  const vaiA = (p: number) => { setNumPagina(p); window.scrollTo({ top: 0, behavior: 'smooth' }) }
+  const apriCartella = (c: string) => { setCartella(c); setNumPagina(1) }
 
   const stella = async (s: StrutturaLocale) => {
     const attiva = !preferite.has(s.id)
@@ -73,9 +81,12 @@ export default function SceltaTipologia({ serie, onScegli }: Props) {
 
   return (
     <div className="space-y-3">
-      <Input value={testo} onChange={e => setTesto(e.target.value)} placeholder="Cerca per nome (es. 2 ante, vasistas)" aria-label="Cerca struttura" />
+      <Input value={testo} onChange={e => { setTesto(e.target.value); setNumPagina(1) }} placeholder="Cerca per nome (es. 2 ante, vasistas)" aria-label="Cerca struttura" />
       {q.length >= 2 ? (
-        <ul className="space-y-2">{trovate.map(scheda)}{trovate.length === 0 && <li className="text-sm text-muted-foreground">Nessuna struttura</li>}</ul>
+        <>
+          <ul className="space-y-2">{vista.righe.map(scheda)}{trovate.length === 0 && <li className="text-sm text-muted-foreground">Nessuna struttura</li>}</ul>
+          {trovate.length > 0 && <Paginazione pagina={vista.pagina} totale={trovate.length} onPagina={vaiA} voci="strutture" />}
+        </>
       ) : (
         <>
           {inEvidenza.length > 0 && cartella === '' && (
@@ -87,7 +98,7 @@ export default function SceltaTipologia({ serie, onScegli }: Props) {
           <section>
             <div className="mb-1 flex items-center gap-1 text-xs text-muted-foreground">
               {cartella && (
-                <button type="button" className="flex items-center p-1" onClick={() => setCartella(cartella.slice(0, cartella.slice(0, -1).lastIndexOf('/') + 1))} aria-label="Cartella superiore">
+                <button type="button" className="flex items-center p-1" onClick={() => apriCartella(cartella.slice(0, cartella.slice(0, -1).lastIndexOf('/') + 1))} aria-label="Cartella superiore">
                   <ChevronLeft className="size-4" />
                 </button>
               )}
@@ -96,13 +107,14 @@ export default function SceltaTipologia({ serie, onScegli }: Props) {
             <ul className="space-y-1">
               {sottocartelle.map(([nome, n]) => (
                 <li key={nome}>
-                  <button type="button" onClick={() => setCartella(`${cartella}${nome}/`)} className="flex w-full items-center gap-2 rounded-md px-3 py-3 text-left hover:bg-muted">
+                  <button type="button" onClick={() => apriCartella(`${cartella}${nome}/`)} className="flex w-full items-center gap-2 rounded-md px-3 py-3 text-left hover:bg-muted">
                     <Folder className="size-4 text-muted-foreground" /><span className="flex-1 text-sm">{nome}</span><span className="text-xs text-muted-foreground">{n}</span>
                   </button>
                 </li>
               ))}
             </ul>
-            {qui.length > 0 && <ul className="mt-2 space-y-2">{qui.map(scheda)}</ul>}
+            {qui.length > 0 && <ul className="mt-2 space-y-2">{vista.righe.map(scheda)}</ul>}
+            {qui.length > 0 && <Paginazione className="mt-2" pagina={vista.pagina} totale={qui.length} onPagina={vaiA} voci="strutture" />}
           </section>
         </>
       )}

@@ -3,6 +3,7 @@
 import { createClient } from '@/lib/supabase/server'
 import { getOrgId } from '@/lib/auth'
 import { selectAll } from '@/lib/supabase/paginate'
+import { intervalloPagina } from '@/lib/paginazione'
 import { alberoLeggero, type ArricchimentoAlbero, type GruppoFp } from '@/lib/fppro/rilievo-fp'
 import { chiaveKit, gruppoDaDati, kitPerNome } from '@/lib/fppro/kit-catalogo'
 import type { AccessorioAColore } from '@/lib/fppro/opzioni-voce'
@@ -378,23 +379,27 @@ export async function getSerieAccessoriFp(): Promise<SerieAccessoriFp[] | { erro
 }
 
 /**
- * Accessori del catalogo di FP PRO per marchio/serie e/o testo (codice o descrizione), al
- * massimo 100. Serve la rete: il catalogo degli accessori (~21.000) non sta nel telefono.
+ * Accessori del catalogo di FP PRO per marchio/serie e/o testo (codice o descrizione), una
+ * pagina da 60 alla volta col totale: tutti raggiungibili. Serve la rete: il catalogo degli
+ * accessori (~21.000) non sta nel telefono.
  */
-export async function cercaAccessoriFp(f: { marca?: string | null; serie?: string | null; testo?: string }): Promise<AccessorioCatalogoFp[] | { errore: string }> {
+export async function cercaAccessoriFp(
+  f: { marca?: string | null; serie?: string | null; testo?: string; pagina?: number },
+): Promise<{ voci: AccessorioCatalogoFp[]; totale: number } | { errore: string }> {
   try {
     const supabase = await createClient()
     const orgId = await getOrgId()
-    let q = supabase.from('fp_accessori').select('codice, descrizione, serie').eq('organization_id', orgId).eq('presente', true)
+    let q = supabase.from('fp_accessori').select('codice, descrizione, serie', { count: 'exact' }).eq('organization_id', orgId).eq('presente', true)
     if (f.serie) q = q.eq('serie', f.serie)
     if (f.marca) q = q.eq('dati->>marca_nome', f.marca)
     // Virgole e parentesi romperebbero il filtro "or" di PostgREST.
     const testo = (f.testo ?? '').replace(/[,()*%]/g, ' ').trim()
     if (testo) q = q.or(`codice.ilike.*${testo}*,descrizione.ilike.*${testo}*`)
-    if (!f.serie && !f.marca && !testo) return []
-    const { data, error } = await q.order('codice').limit(100)
+    if (!f.serie && !f.marca && !testo) return { voci: [], totale: 0 }
+    const [inizio, fine] = intervalloPagina(f.pagina ?? 1)
+    const { data, error, count } = await q.order('codice').order('id').range(inizio, fine)
     if (error) throw new Error(error.message)
-    return (data ?? []) as AccessorioCatalogoFp[]
+    return { voci: (data ?? []) as AccessorioCatalogoFp[], totale: count ?? 0 }
   } catch (e) {
     return { errore: messaggio(e, 'Ricerca accessori non riuscita') }
   }

@@ -5,11 +5,13 @@ import { Loader2, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import Paginazione from '@/components/ui/paginazione'
 import { Switch } from '@/components/ui/switch'
 import MiniaturaProfilo from '@/components/rilievo-fp/MiniaturaProfilo'
 import { catalogoUfficio, profiliDelleSerie, type SerieCatalogo, type VetroCatalogo } from '@/actions/rilievo-grafico'
 import type { Assegnazione, DisegnoGrafico, ProfiloCatalogo, RuoloPezzo } from '@/types/rilievo-grafico'
 import { nomeRuolo, type DisegnoCalcolato } from '@/lib/rilievo-grafico/geometria'
+import { pagina as paginaDi } from '@/lib/paginazione'
 import { mancanti, NOMI_MATERIALE, profiliAdatti, UTILIZZI_DOGHE, UTILIZZI_RUOLO } from '@/lib/rilievo-grafico/ruoli'
 
 interface Props {
@@ -19,8 +21,6 @@ interface Props {
   onSelezione: (s: Set<string>) => void
   onDisegno: (d: DisegnoGrafico) => void
 }
-
-const MAX_RIGHE = 150
 
 function RigaProfilo({ p, serie, onClick }: { p: ProfiloCatalogo; serie: string | undefined; onClick: () => void }) {
   return (
@@ -41,6 +41,11 @@ export default function PannelloProfili({ calc, disegno, selezione, onSelezione,
   const [cercaSerie, setCercaSerie] = useState('')
   const [cerca, setCerca] = useState('')
   const [soloRuolo, setSoloRuolo] = useState(true)
+  const [numPagina, setNumPagina] = useState(1)
+  // Elenco nuovo (altra selezione, ricerca o filtro) = si riparte dalla prima pagina.
+  const chiaveElenco = `${[...selezione].join(',')}|${cerca}|${soloRuolo}`
+  const [chiavePrec, setChiavePrec] = useState(chiaveElenco)
+  if (chiavePrec !== chiaveElenco) { setChiavePrec(chiaveElenco); setNumPagina(1) }
   const [pannelloLibero, setPannelloLibero] = useState('')
 
   useEffect(() => {
@@ -98,6 +103,14 @@ export default function PannelloProfili({ calc, disegno, selezione, onSelezione,
   const elencoPannelli = materiali.length === 1 && materiali[0] === 'pannello'
     ? (catalogo?.pannelli ?? []).filter(p => !q || p.toLowerCase().includes(q)) : []
 
+  // Un elenco alla volta e' visibile: profili, vetri o doghe, 60 per pagina.
+  const elencoVisibile = pezziSel.length > 0 ? elencoProfili : elencoVetri.length > 0 ? elencoVetri : elencoDoghe
+  const vista = paginaDi<unknown>(elencoVisibile, numPagina)
+  const inPagina = <T,>(elenco: T[]) => (elenco === elencoVisibile ? vista.righe as T[] : [])
+  const barraPagine = elencoVisibile.length > 0 && (
+    <Paginazione pagina={vista.pagina} totale={elencoVisibile.length} onPagina={setNumPagina} />
+  )
+
   const serieTrovate = (catalogo?.serie ?? []).filter(s => !disegno.serie.includes(s.fpId))
     .filter(s => !cercaSerie.trim() || `${s.nome} ${s.descrizione ?? ''}`.toLowerCase().includes(cercaSerie.trim().toLowerCase()))
 
@@ -119,7 +132,7 @@ export default function PannelloProfili({ calc, disegno, selezione, onSelezione,
         <Input className="h-8" placeholder="Aggiungi serie…" value={cercaSerie} onChange={e => setCercaSerie(e.target.value)} />
         {cercaSerie.trim() && (
           <div className="max-h-40 overflow-y-auto rounded-md border">
-            {serieTrovate.slice(0, 30).map(s => (
+            {serieTrovate.map(s => (
               <button key={s.fpId} type="button" className="block w-full px-2 py-1 text-left text-sm hover:bg-accent"
                 onClick={() => { onDisegno({ ...disegno, serie: [...disegno.serie, s.fpId] }); setCercaSerie('') }}>
                 <b>{s.nome}</b> <span className="text-muted-foreground">{s.descrizione ?? ''}</span>
@@ -170,13 +183,15 @@ export default function PannelloProfili({ calc, disegno, selezione, onSelezione,
           {disegno.serie.length === 0 ? <p className="text-sm text-muted-foreground">Scegli prima le serie.</p>
             : profili === null ? <p className="flex items-center gap-1 text-sm text-muted-foreground"><Loader2 className="size-4 animate-spin" />Carico i profili…</p>
               : (
-                <div className="max-h-[50vh] overflow-y-auto rounded-md border">
-                  {elencoProfili.slice(0, MAX_RIGHE).map(p => (
+                <>
+                <div key={vista.pagina} className="max-h-[50vh] overflow-y-auto rounded-md border">
+                  {inPagina(elencoProfili).map(p => (
                     <RigaProfilo key={p.fpId} p={p} serie={p.serieFpId !== null ? nomeSerie.get(p.serieFpId) : undefined} onClick={() => assegnaPezzi({ fpId: p.fpId, codice: p.codice, descrizione: p.descrizione })} />
                   ))}
                   {elencoProfili.length === 0 && <p className="p-2 text-sm text-muted-foreground">Nessun profilo{soloRuolo ? ' per questo ruolo: prova a spegnere il filtro' : ''}.</p>}
-                  {elencoProfili.length > MAX_RIGHE && <p className="p-2 text-xs text-muted-foreground">Altri {elencoProfili.length - MAX_RIGHE}: restringi con la ricerca.</p>}
                 </div>
+                {barraPagine}
+                </>
               )}
         </div>
       )}
@@ -195,8 +210,8 @@ export default function PannelloProfili({ calc, disegno, selezione, onSelezione,
               {zoneSel.some(z => disegno.riempimenti[z.id]) && (
                 <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={() => assegnaZone(null)}>Togli l&apos;assegnazione</Button>
               )}
-              <div className="max-h-[50vh] overflow-y-auto rounded-md border">
-                {materiali[0] === 'vetro' && elencoVetri.slice(0, MAX_RIGHE).map(v => (
+              <div key={vista.pagina} className="max-h-[50vh] overflow-y-auto rounded-md border">
+                {materiali[0] === 'vetro' && inPagina(elencoVetri).map(v => (
                   <button key={v.fpId} type="button" className="block w-full px-2 py-1 text-left hover:bg-accent"
                     onClick={() => assegnaZone({ fpId: v.fpId, codice: v.codice, descrizione: v.descrizione })}>
                     <span className="block text-sm font-medium">{v.codice}{v.spessore ? <span className="font-normal text-muted-foreground"> · {v.spessore} mm</span> : null}</span>
@@ -217,11 +232,12 @@ export default function PannelloProfili({ calc, disegno, selezione, onSelezione,
                 )}
                 {(materiali[0] === 'doghe' || materiali[0] === 'lamelle') && (disegno.serie.length === 0
                   ? <p className="p-2 text-sm text-muted-foreground">Scegli prima le serie.</p>
-                  : elencoDoghe.slice(0, MAX_RIGHE).map(p => (
+                  : inPagina(elencoDoghe).map(p => (
                     <RigaProfilo key={p.fpId} p={p} serie={p.serieFpId !== null ? nomeSerie.get(p.serieFpId) : undefined} onClick={() => assegnaZone({ fpId: p.fpId, codice: p.codice, descrizione: p.descrizione })} />
                   )))}
                 {!catalogo && !errore && <p className="flex items-center gap-1 p-2 text-sm text-muted-foreground"><Loader2 className="size-4 animate-spin" />Carico…</p>}
               </div>
+              {materiali[0] !== 'pannello' && barraPagine}
             </>
           )}
         </div>

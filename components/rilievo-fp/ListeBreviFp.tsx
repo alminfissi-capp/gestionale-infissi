@@ -4,6 +4,8 @@ import { useEffect, useState } from 'react'
 import { Star } from 'lucide-react'
 import { toast } from 'sonner'
 import { Input } from '@/components/ui/input'
+import Paginazione from '@/components/ui/paginazione'
+import { pagina as paginaDi } from '@/lib/paginazione'
 import { getPreferenzeFp, impostaPreferenzaFp } from '@/actions/rilievo-fp'
 import { getElenchiBreviFp } from '@/actions/catalogo-fp'
 
@@ -13,6 +15,7 @@ export default function ListeBreviFp() {
   const [elenchi, setElenchi] = useState<{ colori: Voce[]; vetri: Voce[] }>({ colori: [], vetri: [] })
   const [scelti, setScelti] = useState<Set<string>>(new Set())
   const [cerca, setCerca] = useState('')
+  const [pagine, setPagine] = useState({ colore: 1, vetro: 1 })
 
   useEffect(() => {
     Promise.all([getElenchiBreviFp(), getPreferenzeFp()]).then(([e, p]) => {
@@ -32,11 +35,12 @@ export default function ListeBreviFp() {
   const q = cerca.trim().toLowerCase()
   const blocco = (tipo: 'colore' | 'vetro', titolo: string, voci: Voce[]) => {
     const visibili = voci.filter(v => scelti.has(`${tipo}:${v.id}`) || (q.length >= 2 && `${v.testo} ${v.sotto ?? ''}`.toLowerCase().includes(q)))
+    const vista = paginaDi(visibili, pagine[tipo])
     return (
       <section className="space-y-1">
         <h3 className="text-sm font-medium">{titolo} ({voci.filter(v => scelti.has(`${tipo}:${v.id}`)).length} nella lista breve)</h3>
         <ul className="divide-y rounded-md border">
-          {visibili.slice(0, 60).map(v => (
+          {vista.righe.map(v => (
             <li key={v.id}>
               <button type="button" onClick={() => cambia(tipo, v.id)} className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-muted">
                 <Star className={`size-4 ${scelti.has(`${tipo}:${v.id}`) ? 'fill-amber-400 text-amber-500' : 'text-muted-foreground'}`} />
@@ -45,6 +49,9 @@ export default function ListeBreviFp() {
             </li>
           ))}
         </ul>
+        {vista.pagine > 1 && (
+          <Paginazione pagina={vista.pagina} totale={visibili.length} onPagina={n => setPagine(p => ({ ...p, [tipo]: n }))} />
+        )}
       </section>
     )
   }
@@ -52,7 +59,7 @@ export default function ListeBreviFp() {
   return (
     <div className="space-y-4">
       <p className="text-sm text-muted-foreground">I colori e i vetri con la stella compaiono per primi nel rilievo in cantiere. Cerca per aggiungerne.</p>
-      <Input value={cerca} onChange={e => setCerca(e.target.value)} placeholder="Cerca colore o vetro (almeno 2 lettere)" aria-label="Cerca colore o vetro" />
+      <Input value={cerca} onChange={e => { setCerca(e.target.value); setPagine({ colore: 1, vetro: 1 }) }} placeholder="Cerca colore o vetro (almeno 2 lettere)" aria-label="Cerca colore o vetro" />
       {blocco('colore', 'Colori', elenchi.colori)}
       {blocco('vetro', 'Vetri', elenchi.vetri)}
     </div>
