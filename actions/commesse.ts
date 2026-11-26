@@ -495,7 +495,7 @@ export async function getPreventiviPerCommessa(): Promise<PreventivoPerCommessa[
     }
     let nome = ''
     if (s.tipo === 'azienda') nome = s.ragione_sociale || s.email || ''
-    else nome = [s.cognome, s.nome].filter(Boolean).join(' ') || s.email || ''
+    else nome = [s.nome, s.cognome].filter(Boolean).join(' ') || s.email || ''
     const iva = Number(p.iva_totale ?? 0)
     const tot = Number(p.totale_finale ?? 0)
     return {

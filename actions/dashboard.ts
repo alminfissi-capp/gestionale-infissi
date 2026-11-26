@@ -52,7 +52,7 @@ function nomeCliente(snap: unknown): string {
   if (s.tipo === 'azienda') {
     return s.ragione_sociale || s.email || s.telefono || 'Cliente'
   }
-  const nomeCompleto = [s.cognome, s.nome].filter(Boolean).join(' ')
+  const nomeCompleto = [s.nome, s.cognome].filter(Boolean).join(' ')
   return nomeCompleto || s.email || s.telefono || 'Cliente'
 }
 
