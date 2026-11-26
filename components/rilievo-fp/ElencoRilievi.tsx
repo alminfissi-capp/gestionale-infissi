@@ -14,7 +14,7 @@ import ClienteRilievo from './ClienteRilievo'
 import type { ClienteSnapshotRilievo } from '@/types/rilievo-veloce'
 
 export const nomeCliente = (c: ClienteSnapshotRilievo) =>
-  c.tipo === 'azienda' ? c.ragione_sociale ?? '' : [c.cognome, c.nome].filter(Boolean).join(' ')
+  c.tipo === 'azienda' ? c.ragione_sociale ?? '' : [c.nome, c.cognome].filter(Boolean).join(' ')
 
 export default function ElencoRilievi({ onApri }: { onApri: (id: string) => void }) {
   const rilievi = useLiveQuery(() => db.rilieviFp.orderBy('aggiornatoAt').reverse().toArray(), [], [])

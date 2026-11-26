@@ -57,7 +57,7 @@ const TUTTI_STATI = Object.entries(STATO_CONFIG) as [StatoPreventivo, typeof STA
 function nomeCliente(p: Preventivo): string {
   const s = p.cliente_snapshot
   if (s.tipo === 'azienda') return s.ragione_sociale || s.email || s.telefono || '—'
-  const nome = [s.cognome, s.nome].filter(Boolean).join(' ')
+  const nome = [s.nome, s.cognome].filter(Boolean).join(' ')
   return nome || s.email || s.telefono || '—'
 }
 
@@ -206,7 +206,7 @@ export default function TabellaPreventivi({ preventivi, commessePerPreventivo = 
                 const s = bozza.snapshot
                 const nome = s.tipo === 'azienda'
                   ? s.ragione_sociale || s.email || s.telefono || '—'
-                  : [s.cognome, s.nome].filter(Boolean).join(' ') || s.email || s.telefono || '—'
+                  : [s.nome, s.cognome].filter(Boolean).join(' ') || s.email || s.telefono || '—'
                 const nPezzi = bozza.articoli.reduce((sum, a) => sum + a.quantita, 0)
                 return (
                   <TableRow key={`bozza-${bozza.id}`} className="bg-yellow-50 hover:bg-yellow-100 cursor-pointer" onClick={() => router.push('/preventivi/nuovo')}>
@@ -258,7 +258,7 @@ export default function TabellaPreventivi({ preventivi, commessePerPreventivo = 
                 const s = p.input.clienteSnapshot
                 const nome = s.tipo === 'azienda'
                   ? s.ragione_sociale || s.email || s.telefono || '—'
-                  : [s.cognome, s.nome].filter(Boolean).join(' ') || s.email || s.telefono || '—'
+                  : [s.nome, s.cognome].filter(Boolean).join(' ') || s.email || s.telefono || '—'
                 const totPezzi = p.input.articoli.reduce((sum, a) => sum + a.quantita, 0)
                 return (
                   <TableRow key={`pending-${p.tempId}`} className="bg-amber-50">
