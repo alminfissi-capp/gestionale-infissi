@@ -145,7 +145,10 @@ export async function getAnticipi(): Promise<AnticipoFattura[]> {
     importo: Number(a.importo) || 0,
     commesse_ids: commessePerAnticipo.get(a.id) ?? [],
     acconti_ids: accontiPerAnticipo.get(a.id) ?? [],
-    scalato: scalatoPerAnticipo.get(a.id) ?? 0,
+    rientrato_libero: Number(a.rientrato_libero) || 0,
+    // Il rientro scritto a mano esiste solo sugli anticipi liberi: si somma agli
+    // acconti trattenuti, che su quelli sono per forza zero.
+    scalato: (scalatoPerAnticipo.get(a.id) ?? 0) + (Number(a.rientrato_libero) || 0),
   })) as AnticipoFattura[]
 }
 
@@ -212,6 +215,14 @@ async function salvaLegamiAcconti(
   if (errIns) throw new Error(errIns.message)
 }
 
+// Il rientro scritto a mano vale solo per l'anticipo libero: con delle commesse
+// collegate il rientro viene dagli acconti trattenuti, e contarli entrambi lo
+// farebbe scalare due volte.
+function rientroLibero(input: AnticipoFatturaInput): number {
+  if (input.commesse_ids.length > 0) return 0
+  return Math.max(0, Number(input.rientrato_libero) || 0)
+}
+
 export async function createAnticipo(input: AnticipoFatturaInput): Promise<{ id: string }> {
   const supabase = await createClient()
   const orgId = await getOrgId()
@@ -221,6 +232,7 @@ export async function createAnticipo(input: AnticipoFatturaInput): Promise<{ id:
       linea_id: input.linea_id,
       descrizione: input.descrizione.trim(),
       importo: input.importo,
+      rientrato_libero: rientroLibero(input),
       data_erogazione: input.data_erogazione,
       data_scadenza: input.data_scadenza,
       organization_id: orgId,
@@ -243,6 +255,7 @@ export async function updateAnticipo(id: string, input: AnticipoFatturaInput): P
       linea_id: input.linea_id,
       descrizione: input.descrizione.trim(),
       importo: input.importo,
+      rientrato_libero: rientroLibero(input),
       data_erogazione: input.data_erogazione,
       data_scadenza: input.data_scadenza,
       updated_at: new Date().toISOString(),
@@ -415,7 +428,7 @@ export async function getAnticipiInScadenza(giorni = 7): Promise<AnticipoInScade
   // settimana scorsa è ancora più utile averlo davanti entrando.
   const { data: righe, error } = await supabase
     .from('anticipi_fattura')
-    .select('id, importo, data_scadenza')
+    .select('id, importo, descrizione, rientrato_libero, data_scadenza')
     .eq('organization_id', orgId)
     .eq('rimborsato', false)
     .not('data_scadenza', 'is', null)
@@ -478,7 +491,8 @@ export async function getAnticipiInScadenza(giorni = 7): Promise<AnticipoInScade
   }
 
   return righe.flatMap((r) => {
-    const daRestituire = Math.max(0, (Number(r.importo) || 0) - (scalato.get(r.id) ?? 0))
+    const rientrato = (scalato.get(r.id) ?? 0) + (Number(r.rientrato_libero) || 0)
+    const daRestituire = Math.max(0, (Number(r.importo) || 0) - rientrato)
     // Niente da restituire, niente promemoria: resta solo da archiviarlo.
     if (daRestituire <= 0) return []
     const etichette = etichettePerAnticipo.get(r.id) ?? []
@@ -486,7 +500,7 @@ export async function getAnticipiInScadenza(giorni = 7): Promise<AnticipoInScade
       id: r.id,
       data_scadenza: r.data_scadenza as string,
       daRestituire,
-      etichetta: etichette.length > 0 ? etichette.join(' + ') : 'Anticipo fattura',
+      etichetta: etichette.length > 0 ? etichette.join(' + ') : (r.descrizione?.trim() || 'Anticipo fattura'),
       scaduto: (r.data_scadenza as string) < oggi,
     }]
   })

@@ -342,6 +342,9 @@ export type AnticipoFattura = {
   // Acconti del cliente che la banca ha trattenuto per rientrare, scelti a mano.
   // I legami stanno in `anticipi_acconti`; `scalato` è la loro somma.
   acconti_ids: string[]
+  // Anticipo libero (senza commesse): quanto la banca ha già recuperato, scritto a mano.
+  // Sempre 0 sugli anticipi collegati a commesse. `scalato` lo comprende già.
+  rientrato_libero: number
   scalato: number
   data_erogazione: string | null
   data_scadenza: string | null
@@ -357,6 +360,7 @@ export type AnticipoFatturaInput = {
   acconti_ids: string[]
   descrizione: string
   importo: number
+  rientrato_libero: number
   data_erogazione: string | null
   data_scadenza: string | null
 }
