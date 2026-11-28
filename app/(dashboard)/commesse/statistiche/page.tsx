@@ -99,7 +99,7 @@ export default async function StatisticheCommessePage() {
       // tutti significherebbe accumulare righe morte man mano che gli anticipi vengono saldati.
       selectAll((da, a) => supabase
         .from('anticipi_fattura')
-        .select('id, linea_id, descrizione, importo, data_scadenza, rimborsato, data_erogazione, rimborsato_at')
+        .select('id, linea_id, descrizione, importo, rientrato_libero, data_scadenza, rimborsato, data_erogazione, rimborsato_at')
         .eq('organization_id', orgId)
         .eq('rimborsato', false)
         .order('id').range(da, a)),
@@ -370,7 +370,8 @@ export default async function StatisticheCommessePage() {
     commesse_ids: commessePerAnticipo.get(a.id) ?? [],
     descrizione: a.descrizione ?? '',
     importo: Number(a.importo) || 0,
-    scalato: scalatoPerAnticipo.get(a.id) ?? 0,
+    // Sugli anticipi liberi il rientro è scritto a mano, non viene da acconti.
+    scalato: (scalatoPerAnticipo.get(a.id) ?? 0) + (Number(a.rientrato_libero) || 0),
     data_scadenza: a.data_scadenza,
     rimborsato: !!a.rimborsato,
   }))

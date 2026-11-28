@@ -36,8 +36,19 @@ interface Props {
   anticipo: AnticipoFattura | null // null = nuovo
 }
 
+// Due modi di inserire un anticipo: legato a commesse registrate (il rientro si ricava
+// dagli acconti trattenuti) o libero, per una fattura che non nasce da una commessa
+// (il rientro si scrive a mano).
+type Modo = 'commesse' | 'libero'
+
 export default function DialogAnticipo({ open, onOpenChange, linee, commesse, anticipo }: Props) {
   const router = useRouter()
+  const [modo, setModo] = useState<Modo>(
+    anticipo && anticipo.commesse_ids.length === 0 ? 'libero' : 'commesse',
+  )
+  const [rientratoLibero, setRientratoLibero] = useState(
+    anticipo && anticipo.rientrato_libero > 0 ? String(anticipo.rientrato_libero) : '',
+  )
   const [lineaId, setLineaId] = useState(anticipo?.linea_id ?? linee[0]?.id ?? '')
   const [commesseIds, setCommesseIds] = useState<string[]>(anticipo?.commesse_ids ?? [])
   const [descrizione, setDescrizione] = useState(anticipo?.descrizione ?? '')
@@ -78,9 +89,12 @@ export default function DialogAnticipo({ open, onOpenChange, linee, commesse, an
     return () => { annullato = true }
   }, [commesseIds])
 
-  const scalato = acconti
-    .filter((a) => accontiIds.includes(a.id))
-    .reduce((s, a) => s + a.importo, 0)
+  const libero = modo === 'libero'
+  const scalato = libero
+    ? parseImporto(rientratoLibero)
+    : acconti
+      .filter((a) => accontiIds.includes(a.id))
+      .reduce((s, a) => s + a.importo, 0)
   const daRestituire = Math.max(0, parseImporto(importo) - scalato)
 
   // Una fattura può coprire più commesse: si sommano i loro residui, così si vede
@@ -98,14 +112,26 @@ export default function DialogAnticipo({ open, onOpenChange, linee, commesse, an
     if (!lineaId) { toast.error('Scegli la linea di credito'); return }
     const valore = parseImporto(importo)
     if (valore <= 0) { toast.error("Inserisci l'importo anticipato"); return }
+    if (libero && !descrizione.trim()) {
+      toast.error('Scrivi a chi si riferisce l’anticipo (cliente o fattura)')
+      return
+    }
+    const rientro = libero ? parseImporto(rientratoLibero) : 0
+    if (rientro < 0 || rientro > valore) {
+      toast.error('Il rientrato non può superare l’importo anticipato')
+      return
+    }
     setSaving(true)
     try {
+      // In modo libero commesse e acconti non si salvano: anche se erano stati scelti
+      // prima di cambiare modo, resterebbero legami nascosti.
       const input = {
         linea_id: lineaId,
-        commesse_ids: commesseIds,
-        acconti_ids: accontiIds,
+        commesse_ids: libero ? [] : commesseIds,
+        acconti_ids: libero ? [] : accontiIds,
         descrizione,
         importo: valore,
+        rientrato_libero: rientro,
         data_erogazione: erogazione || null,
         data_scadenza: scadenza || null,
       }
@@ -141,6 +167,48 @@ export default function DialogAnticipo({ open, onOpenChange, linee, commesse, an
             </Select>
           </div>
 
+          <div className="space-y-1.5">
+            <Label>Collegamento</Label>
+            <div className="grid grid-cols-2 gap-1 rounded-md border p-1" role="radiogroup">
+              {([
+                ['commesse', 'A commesse'],
+                ['libero', 'Libero'],
+              ] as const).map(([valore, etichetta]) => (
+                <button
+                  key={valore}
+                  type="button"
+                  role="radio"
+                  aria-checked={modo === valore}
+                  onClick={() => setModo(valore)}
+                  className={`rounded px-2 py-1.5 text-sm transition-colors ${
+                    modo === valore
+                      ? 'bg-gray-900 text-white'
+                      : 'text-gray-600 hover:bg-gray-100'
+                  }`}
+                >
+                  {etichetta}
+                </button>
+              ))}
+            </div>
+            <p className="text-xs text-gray-500">
+              {libero
+                ? 'Per una fattura che non viene da una commessa registrata.'
+                : 'Il cliente e gli acconti si prendono dalle commesse collegate.'}
+            </p>
+          </div>
+
+          {libero && (
+            <div className="space-y-1.5">
+              <Label>Riferimento</Label>
+              <Input
+                value={descrizione}
+                placeholder="Es. Mario Rossi · fattura 214/2026"
+                onChange={(e) => setDescrizione(e.target.value)}
+              />
+            </div>
+          )}
+
+          {!libero && (
           <div className="space-y-1.5">
             <Label>Commesse</Label>
             {selezionate.length > 0 && (
@@ -185,6 +253,7 @@ export default function DialogAnticipo({ open, onOpenChange, linee, commesse, an
               </p>
             )}
           </div>
+          )}
 
           <div className="space-y-1.5">
             <Label>Importo anticipato</Label>
@@ -209,16 +278,43 @@ export default function DialogAnticipo({ open, onOpenChange, linee, commesse, an
             </div>
           </div>
 
-          <div className="space-y-1.5">
-            <Label>Note</Label>
-            <Input
-              value={descrizione}
-              placeholder="Es. fattura 214/2026"
-              onChange={(e) => setDescrizione(e.target.value)}
-            />
-          </div>
+          {!libero && (
+            <div className="space-y-1.5">
+              <Label>Note</Label>
+              <Input
+                value={descrizione}
+                placeholder="Es. fattura 214/2026"
+                onChange={(e) => setDescrizione(e.target.value)}
+              />
+            </div>
+          )}
+
+          {/* Rientri dell'anticipo libero: non ci sono acconti, si scrive l'importo */}
+          {libero && (
+            <div className="space-y-1.5 border-t pt-3">
+              <Label>Già rientrato alla banca</Label>
+              <p className="text-xs text-gray-500">
+                Quanto la banca ha già recuperato su questo anticipo. Lascia vuoto se niente.
+              </p>
+              <Input
+                type="text"
+                inputMode="decimal"
+                value={rientratoLibero}
+                placeholder="0,00"
+                onChange={(e) => setRientratoLibero(e.target.value)}
+                className="text-right"
+              />
+              {scalato > 0 && (
+                <p className="text-xs text-gray-600">
+                  Resta da restituire alla banca{' '}
+                  <span className="font-semibold text-amber-700">{formatEuro(daRestituire)}</span>
+                </p>
+              )}
+            </div>
+          )}
 
           {/* Rientri: quali acconti del cliente la banca ha trattenuto */}
+          {!libero && (
           <div className="space-y-1.5 border-t pt-3">
             <Label>Acconti trattenuti dalla banca</Label>
             <p className="text-xs text-gray-500">
@@ -284,6 +380,7 @@ export default function DialogAnticipo({ open, onOpenChange, linee, commesse, an
               </p>
             )}
           </div>
+          )}
         </div>
 
         <DialogFooter>
