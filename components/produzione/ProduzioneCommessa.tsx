@@ -15,6 +15,7 @@ import DocumentiProduzione from './DocumentiProduzione'
 import AttivitaCommessa from './AttivitaCommessa'
 import GraficoAvanzamento from './GraficoAvanzamento'
 import DialogVisualizzatore from './DialogVisualizzatore'
+import CertificatiLavorazione from './CertificatiLavorazione'
 import { qrDocumentoCommessa } from '@/lib/qr-commessa'
 import OrdinePDF from './OrdinePDF'
 import type { IntestazionePDF } from './OrdinePDF'
@@ -454,6 +455,9 @@ export default function ProduzioneCommessa({
       <div className="grid gap-4 lg:grid-cols-4">
         <div className="lg:col-span-3">
           <DocumentiProduzione commessaId={commessa.id} documenti={documenti} qr={qr} />
+          <div className="mt-6">
+            <CertificatiLavorazione commessaId={commessa.id} documenti={documenti} qr={qr} />
+          </div>
         </div>
         <div className="lg:col-span-1">
           <div className="flex aspect-square flex-col items-center justify-center gap-3 rounded-lg border border-gray-200 dark:border-gray-800 p-4">

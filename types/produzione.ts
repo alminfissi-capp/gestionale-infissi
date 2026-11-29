@@ -48,7 +48,13 @@ export const TIPI_DOCUMENTO_PRODUZIONE: { value: string; label: string }[] = [
   { value: 'ordine_fornitore', label: 'Ordine fornitore' },
   // Caricato dal fornitore dal link dell'ordine: DDT, fattura di cortesia, altro.
   { value: 'documento_fornitore', label: 'Documento fornitore' },
+  // Riquadro "Certificati e file di lavorazione": qualsiasi formato.
+  { value: 'certificato',      label: 'Certificato' },
+  { value: 'file_lavorazione', label: 'File di lavorazione' },
 ]
+
+/** Tipi del riquadro dedicato, esclusi dall'elenco "Documenti" di Produzione. */
+export const TIPI_CERTIFICATI_LAVORAZIONE = ['certificato', 'file_lavorazione']
 
 export const TIPI_DOCUMENTO_PRODUZIONE_VALUES = TIPI_DOCUMENTO_PRODUZIONE.map((t) => t.value)
 
