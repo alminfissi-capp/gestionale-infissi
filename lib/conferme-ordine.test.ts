@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  erroreTrascinamento,
   limitaPosizione,
   nomeFileSicuro,
   noteInHtml,
@@ -140,5 +141,21 @@ describe('tipoFileFornitore', () => {
   it('lascia il tipo sconosciuto, cosi la validazione lo rifiuta', () => {
     expect(tipoFileFornitore('documento.docx', '')).toBe('application/octet-stream')
     expect(validaFileFornitore(tipoFileFornitore('documento.docx', ''), 10)).not.toBeNull()
+  })
+})
+
+describe('erroreTrascinamento', () => {
+  it('nessun errore se arriva almeno un file', () => {
+    expect(erroreTrascinamento(1, ['Files'])).toBeNull()
+  })
+
+  it("un allegato trascinato dalla webmail arriva come link: si chiede di salvarlo prima", () => {
+    const e = erroreTrascinamento(0, ['text/uri-list', 'text/plain'])
+    expect(e).toMatch(/salvate/i)
+    expect(e).toMatch(/computer/i)
+  })
+
+  it('anche senza nessun tipo riconoscibile si spiega cosa fare', () => {
+    expect(erroreTrascinamento(0, [])).toMatch(/salvate/i)
   })
 })

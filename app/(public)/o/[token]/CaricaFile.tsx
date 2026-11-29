@@ -1,9 +1,9 @@
 'use client'
 
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
-import { DIMENSIONE_PARTE, tipoFileFornitore, validaFileFornitore } from '@/lib/conferme-ordine'
+import { DIMENSIONE_PARTE, erroreTrascinamento, tipoFileFornitore, validaFileFornitore } from '@/lib/conferme-ordine'
 
 type Props = {
   token: string
@@ -23,6 +23,11 @@ const formattaData = (iso: string) =>
 
 const TENTATIVI_PER_PEZZO = 3
 const attendi = (ms: number) => new Promise((r) => setTimeout(r, ms))
+
+// Vero solo dopo l'idratazione: prima il riquadro e' HTML senza gestori e il
+// file scelto andrebbe perso senza che nessuno se ne accorga.
+const nessunaIscrizione = () => () => {}
+const usePaginaPronta = () => useSyncExternalStore(nessunaIscrizione, () => true, () => false)
 
 type FileLetto = { nome: string; contentType: string; dati: Blob } | { nome: string; errore: string }
 
@@ -190,6 +195,27 @@ export default function CaricaFile({ token, tipo, titolo, descrizione, caricati,
   const [esito, setEsito] = useState<string | null>(null)
   const [progresso, setProgresso] = useState<string | null>(null)
   const inputId = `carica-${tipo}`
+  const pronta = usePaginaPronta()
+
+  // Un file lasciato cadere fuori dal riquadro: Firefox aprirebbe il PDF al
+  // posto della pagina e il fornitore si ritroverebbe fuori senza capire.
+  useEffect(() => {
+    const blocca = (e: DragEvent) => { if (!e.defaultPrevented) e.preventDefault() }
+    window.addEventListener('dragover', blocca)
+    window.addEventListener('drop', blocca)
+    return () => {
+      window.removeEventListener('dragover', blocca)
+      window.removeEventListener('drop', blocca)
+    }
+  }, [])
+
+  const trascinato = (dt: DataTransfer) => {
+    const errore = erroreTrascinamento(dt.files.length, Array.from(dt.types))
+    if (!errore) return void carica(dt.files)
+    setEsito(null)
+    setErrori([errore])
+    segnalaFallimento(token, tipo, '(trascinamento senza file)', errore, `tipi: ${Array.from(dt.types).join(', ')}`)
+  }
 
   const carica = async (lista: FileList | null) => {
     const files = Array.from(lista ?? [])
@@ -239,13 +265,17 @@ export default function CaricaFile({ token, tipo, titolo, descrizione, caricati,
         htmlFor={inputId}
         onDragOver={(e) => { e.preventDefault(); setTrascinando(true) }}
         onDragLeave={() => setTrascinando(false)}
-        onDrop={(e) => { e.preventDefault(); setTrascinando(false); void carica(e.dataTransfer.files) }}
+        onDrop={(e) => { e.preventDefault(); setTrascinando(false); trascinato(e.dataTransfer) }}
         className={`flex cursor-pointer flex-col items-center gap-1 rounded-lg border-2 border-dashed px-4 py-5 text-center text-sm transition-colors ${
           trascinando ? 'border-[#0E8F9C] bg-[#0E8F9C]/10' : 'border-[#0E8F9C]/60 bg-[#0E8F9C]/5 hover:bg-[#0E8F9C]/10'
-        } ${inCorso ? 'pointer-events-none opacity-60' : ''}`}
+        } ${inCorso || !pronta ? 'pointer-events-none opacity-60' : ''}`}
       >
         <span className="font-medium text-[#0E8F9C]">
-          {inCorso ? `Caricamento in corso…${progresso ? ` ${progresso}` : ''}` : 'Tocca per scegliere il file o trascinalo qui'}
+          {!pronta
+            ? 'Preparazione…'
+            : inCorso
+              ? `Caricamento in corso…${progresso ? ` ${progresso}` : ''}`
+              : 'Tocca per scegliere il file o trascinalo qui'}
         </span>
         <span className="text-xs text-gray-500">PDF, JPG o PNG · fino a 20 MB</span>
       </label>
@@ -256,6 +286,7 @@ export default function CaricaFile({ token, tipo, titolo, descrizione, caricati,
         multiple={tipo === 'documento'}
         accept="application/pdf,image/jpeg,image/png,image/webp"
         className="sr-only"
+        disabled={!pronta || inCorso}
         onChange={(e) => void carica(e.target.files)}
       />
 
