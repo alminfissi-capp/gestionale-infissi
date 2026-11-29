@@ -39,6 +39,20 @@ export function tipoFileFornitore(nome: string, tipoDichiarato: string): string 
   return TIPO_DA_ESTENSIONE[estensione] ?? (tipoDichiarato || 'application/octet-stream')
 }
 
+/**
+ * Cosa dire quando nel riquadro si lascia cadere qualcosa che non e' un file.
+ * Un allegato trascinato da una webmail (Virgilio, Gmail...) o da un'altra
+ * scheda arriva come link, non come file: prima la pagina lo scartava in
+ * silenzio e il fornitore credeva che il caricamento non funzionasse.
+ */
+export function erroreTrascinamento(numeroFile: number, tipi: readonly string[]): string | null {
+  if (numeroFile > 0) return null
+  const daLink = tipi.includes('text/uri-list') || tipi.includes('text/html')
+  return daLink
+    ? "L'allegato trascinato dalla posta non è un file: salvatelo prima sul computer, poi trascinatelo qui oppure cliccate qui per sceglierlo"
+    : 'Nessun file ricevuto: salvate prima il file sul computer, poi trascinatelo qui oppure cliccate qui per sceglierlo'
+}
+
 /** Motivo per cui il file non si puo' caricare, oppure null se va bene. */
 export function validaFileFornitore(contentType: string, dimensione: number): string | null {
   if (!(TIPI_FILE_FORNITORE as readonly string[]).includes(contentType)) {

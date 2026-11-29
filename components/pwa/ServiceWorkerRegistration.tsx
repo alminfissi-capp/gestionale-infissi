@@ -18,9 +18,16 @@ export function ServiceWorkerRegistration() {
     // Il worker nuovo prende il controllo solo dopo lo SKIP_WAITING che manda
     // il pulsante qui sotto: a quel punto la pagina va ricaricata per allineare
     // il codice a quello che il worker sta già servendo.
+    //
+    // Alla prima installazione `clientsClaim` fa scattare `controllerchange`
+    // anche se prima non c'era nessun worker: ricaricare li' non serve a niente
+    // e anzi interrompe quello che si sta facendo. Sulla pagina del fornitore
+    // (/o/) il ricaricamento arrivava pochi secondi dopo l'apertura e cancellava
+    // in silenzio la conferma d'ordine in caricamento.
+    const cera = navigator.serviceWorker.controller != null
     let ricaricando = false
     const alCambioControllo = () => {
-      if (ricaricando) return
+      if (!cera || ricaricando) return
       ricaricando = true
       window.location.reload()
     }
