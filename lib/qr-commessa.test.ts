@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   etichettaCommessa,
+  qrDocumentoCommessa,
   percorsoDopoLogin,
   posizioneQrSuPagina,
   urlQrCommessa,
@@ -62,5 +63,14 @@ describe('posizioneQrSuPagina', () => {
     expect(d.x).toBeLessThanOrEqual(595)
     expect(d.y).toBeGreaterThanOrEqual(0)
     expect(d.y).toBeLessThanOrEqual(842)
+  })
+})
+
+describe('qrDocumentoCommessa', () => {
+  it('unisce indirizzo e scritta della commessa', () => {
+    expect(qrDocumentoCommessa('abc', '', 'https://x.it')).toEqual({
+      url: 'https://x.it/produzione/abc',
+      numero: 'Commessa',
+    })
   })
 })

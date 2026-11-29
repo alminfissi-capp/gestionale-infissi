@@ -51,3 +51,16 @@ export function posizioneQrSuPagina(
     rotazione
   )
 }
+
+/**
+ * QR da timbrare sui PDF di una commessa. L'indirizzo di produzione ha la
+ * precedenza, cosi' il QR e' lo stesso dell'etichetta stampata.
+ */
+export function qrDocumentoCommessa(
+  commessaId: string,
+  numero: string | null | undefined,
+  origin: string = process.env.NEXT_PUBLIC_APP_URL ||
+    (typeof window !== 'undefined' ? window.location.origin : '')
+): { url: string; numero: string } {
+  return { url: urlQrCommessa(origin, commessaId), numero: etichettaCommessa(numero) }
+}

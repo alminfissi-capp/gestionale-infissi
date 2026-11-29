@@ -26,17 +26,22 @@ import {
 import { caricaDocumentoCommessa } from '@/lib/upload-documento'
 import { TIPI_DOCUMENTO_COMMESSA } from '@/types/commessa'
 import type { DocumentoCommessa } from '@/types/commessa'
+import DialogVisualizzatore from '@/components/produzione/DialogVisualizzatore'
+import { qrDocumentoCommessa } from '@/lib/qr-commessa'
 
 interface Props {
   open: boolean
   onOpenChange: (v: boolean) => void
   commessaId: string
   clienteNome: string
+  /** Per il QR timbrato sui PDF aperti. */
+  numeroCommessa: string
   documenti: DocumentoCommessa[]
 }
 
-export default function DialogDocumenti({ open, onOpenChange, commessaId, clienteNome, documenti }: Props) {
+export default function DialogDocumenti({ open, onOpenChange, commessaId, clienteNome, numeroCommessa, documenti }: Props) {
   const router = useRouter()
+  const [viewer, setViewer] = useState<{ url: string; nome: string } | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const [tipo, setTipo] = useState('fattura')
   const [uploading, setUploading] = useState(false)
@@ -141,17 +146,16 @@ export default function DialogDocumenti({ open, onOpenChange, commessaId, client
                       {doc.tipo_documento} · {formatData(doc.created_at)}
                     </p>
                   </div>
-                  {/* Visualizza — vero <a> tag, nessun popup blocker */}
+                  {/* Visualizza: nel visualizzatore, col QR della commessa sui PDF */}
                   {url ? (
-                    <a
-                      href={url}
-                      target="_blank"
-                      rel="noopener noreferrer"
+                    <button
+                      type="button"
+                      onClick={() => setViewer({ url, nome: doc.nome_file })}
                       className="inline-flex items-center justify-center h-7 w-7 rounded-md text-gray-400 hover:text-blue-600 hover:bg-accent transition-colors"
                       title="Visualizza"
                     >
                       <Eye className="h-3.5 w-3.5" />
-                    </a>
+                    </button>
                   ) : (
                     <span className="inline-flex items-center justify-center h-7 w-7 text-gray-200" title="Caricamento...">
                       <Eye className="h-3.5 w-3.5" />
@@ -230,6 +234,12 @@ export default function DialogDocumenti({ open, onOpenChange, commessaId, client
           <p className="text-xs text-gray-400 text-center">Max 20 MB</p>
         </div>
       </DialogContent>
+      <DialogVisualizzatore
+        url={viewer?.url ?? null}
+        nome={viewer?.nome ?? ''}
+        onClose={() => setViewer(null)}
+        qr={qrDocumentoCommessa(commessaId, numeroCommessa)}
+      />
     </Dialog>
   )
 }

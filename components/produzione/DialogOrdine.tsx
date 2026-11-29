@@ -16,6 +16,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { Switch } from '@/components/ui/switch'
 import RigheOrdine from './RigheOrdine'
 import AllegatiOrdine, { caricaAllegatoOrdine } from './AllegatiOrdine'
+import type { QrDocumento } from '@/lib/qr-pdf'
 import { formatEuro } from '@/lib/pricing'
 import { calcolaTotaleOrdine, normalizzaNumeroOrdine, PREFISSO_ORDINE } from '@/lib/produzione'
 import { createOrdine, getEventoOrdine, updateOrdine } from '@/actions/produzione'
@@ -33,6 +34,8 @@ interface Props {
   numeroProposto: string
   /** Se presenti, mostra il selettore commessa (uso dal magazzino). */
   commesse?: CommessaOpzione[]
+  /** QR della commessa per gli allegati aperti; assente dal magazzino. */
+  qr?: QrDocumento
 }
 
 const oggiISO = () => new Date().toISOString().slice(0, 10)
@@ -49,7 +52,7 @@ function tipoArrivoProposto(tipi: TipoAttivita[]): string {
 const formatGiorno = (iso: string) => iso.split('-').reverse().join('/')
 
 export default function DialogOrdine({
-  open, onOpenChange, commessaId, ordine, fornitori, numeroProposto, commesse,
+  open, onOpenChange, commessaId, ordine, fornitori, numeroProposto, commesse, qr,
 }: Props) {
   const router = useRouter()
   const [saving, setSaving] = useState(false)
@@ -372,6 +375,7 @@ export default function DialogOrdine({
             <Label>Allegati</Label>
             <AllegatiOrdine
               ordineId={ordine?.id ?? null}
+              qr={qr}
               inAttesa={allegatiInAttesa}
               onInAttesaChange={setAllegatiInAttesa}
             />
