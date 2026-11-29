@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { Printer } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import PulsanteIndietro from '@/components/layout/PulsanteIndietro'
+import { cssStampaEtichette } from '@/lib/qr-commessa'
 
 type Props = { commessaId: string; svg: string; numero: string; cliente: string }
 
@@ -34,7 +35,7 @@ export default function StampaEtichetteQr({ commessaId, svg, numero, cliente }: 
 
   return (
     <>
-      <style>{modo === 'singola' ? '@page { margin: 0 }' : '@page { size: A4; margin: 8mm }'}</style>
+      <style>{cssStampaEtichette(modo)}</style>
 
       <div className="flex flex-wrap items-center gap-2 border-b border-gray-200 bg-gray-50 p-3 print:hidden">
         <PulsanteIndietro fallback={`/produzione/${commessaId}`} />
@@ -67,7 +68,7 @@ export default function StampaEtichetteQr({ commessaId, svg, numero, cliente }: 
       </div>
 
       {modo === 'singola' ? (
-        <div className="flex h-[calc(100vh-6rem)] flex-col items-center justify-center gap-[2vmin] overflow-hidden p-[3vmin] print:h-screen">
+        <div className="etichetta-qr flex h-[calc(100vh-6rem)] flex-col items-center justify-center gap-[2vmin] overflow-hidden p-[3vmin] print:h-screen">
           <div className="aspect-square h-[70vmin] max-h-[75%] [&_svg]:h-full [&_svg]:w-full" dangerouslySetInnerHTML={{ __html: svg }} />
           <p className="text-center text-[7vmin] font-bold leading-none text-black">{numero}</p>
           <p className="text-center text-[4.5vmin] leading-none text-black">{cliente}</p>
@@ -80,7 +81,7 @@ export default function StampaEtichetteQr({ commessaId, svg, numero, cliente }: 
           {Array.from({ length: celle }, (_, i) => (
             <div
               key={i}
-              className="flex flex-col items-center justify-center border border-dashed border-gray-300 p-[2mm] text-black"
+              className="etichetta-qr flex flex-col items-center justify-center border border-dashed border-gray-300 p-[2mm] text-black"
               style={{ width: `${lato}mm`, height: `${lato + 12}mm`, breakInside: 'avoid' }}
             >
               <div

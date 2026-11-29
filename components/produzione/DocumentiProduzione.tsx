@@ -13,7 +13,7 @@ import {
 } from '@/actions/produzione-documenti'
 import DialogVisualizzatore from './DialogVisualizzatore'
 import { caricaDocumentoCommessa } from '@/lib/upload-documento'
-import { TIPI_DOCUMENTO_PRODUZIONE } from '@/types/produzione'
+import { TIPI_CERTIFICATI_LAVORAZIONE, TIPI_DOCUMENTO_PRODUZIONE } from '@/types/produzione'
 import type { DocumentoCommessa } from '@/types/commessa'
 import type { QrDocumento } from '@/lib/qr-pdf'
 
@@ -24,10 +24,14 @@ interface Props {
   qr?: QrDocumento
 }
 
+// Certificati e file di lavorazione hanno il loro riquadro (CertificatiLavorazione).
+const TIPI_QUI = TIPI_DOCUMENTO_PRODUZIONE.filter((t) => !TIPI_CERTIFICATI_LAVORAZIONE.includes(t.value))
+
 const labelTipo = (v: string) => TIPI_DOCUMENTO_PRODUZIONE.find((t) => t.value === v)?.label ?? v
 
 export default function DocumentiProduzione({ commessaId, documenti, qr }: Props) {
   const router = useRouter()
+  const elenco = documenti.filter((d) => !TIPI_CERTIFICATI_LAVORAZIONE.includes(d.tipo_documento))
   const inputRef = useRef<HTMLInputElement>(null)
   const [tipo, setTipo] = useState('disegno')
   const [caricamento, setCaricamento] = useState(false)
@@ -90,7 +94,7 @@ export default function DocumentiProduzione({ commessaId, documenti, qr }: Props
           <Select value={tipo} onValueChange={setTipo}>
             <SelectTrigger className="w-44"><SelectValue /></SelectTrigger>
             <SelectContent>
-              {TIPI_DOCUMENTO_PRODUZIONE.map((t) => (
+              {TIPI_QUI.map((t) => (
                 <SelectItem key={t.value} value={t.value}>{t.label}</SelectItem>
               ))}
             </SelectContent>
@@ -117,13 +121,13 @@ export default function DocumentiProduzione({ commessaId, documenti, qr }: Props
         </div>
       </div>
 
-      {documenti.length === 0 ? (
+      {elenco.length === 0 ? (
         <p className="text-sm text-gray-500 dark:text-gray-400 border border-dashed rounded-lg p-6 text-center">
           Nessun documento di produzione.
         </p>
       ) : (
         <div className="space-y-1.5">
-          {documenti.map((d) => (
+          {elenco.map((d) => (
             <div
               key={d.id}
               className="flex items-center gap-3 rounded-lg border border-gray-200 dark:border-gray-800 p-2.5"

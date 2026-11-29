@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   etichettaCommessa,
+  cssStampaEtichette,
   qrDocumentoCommessa,
   percorsoDopoLogin,
   posizioneQrSuPagina,
@@ -28,7 +29,9 @@ describe('percorsoDopoLogin', () => {
   it('accetta un percorso interno con query', () => {
     expect(percorsoDopoLogin('/produzione/abc?x=1')).toBe('/produzione/abc?x=1')
   })
-  it.each([null, undefined, '', 'https://evil.it', '//evil.it', '/\\evil.it', 'produzione', '/login', '/login?da=/x'])(
+  // Tab e a capo il browser li toglie dall'indirizzo: "/\t/evil.com" diventa "//evil.com".
+  it.each([null, undefined, '', 'https://evil.it', '//evil.it', '/\\evil.it', 'produzione', '/login', '/login?da=/x',
+    '/\t/evil.com', '/\n/evil.com', '/\r/evil.com', '/\t\\evil.com', '/produzione\\..\\x'])(
     'rifiuta %s',
     (v) => {
       expect(percorsoDopoLogin(v)).toBe('/')
@@ -72,5 +75,18 @@ describe('qrDocumentoCommessa', () => {
       url: 'https://x.it/produzione/abc',
       numero: 'Commessa',
     })
+  })
+})
+
+describe('cssStampaEtichette', () => {
+  it("l'etichetta singola segue la carta della stampante (globals.css impone A4)", () => {
+    expect(cssStampaEtichette('singola')).toMatch(/@page\s*\{[^}]*size:\s*auto/)
+    expect(cssStampaEtichette('singola')).toMatch(/margin:\s*0/)
+  })
+  it('il foglio A4 resta A4', () => {
+    expect(cssStampaEtichette('a4')).toMatch(/@page\s*\{[^}]*size:\s*A4/)
+  })
+  it('il testo lungo non sborda nella cella accanto (globals.css forza overflow visible)', () => {
+    expect(cssStampaEtichette('a4')).toMatch(/\.etichetta-qr[^{]*\{[^}]*overflow:\s*hidden\s*!important/)
   })
 })
