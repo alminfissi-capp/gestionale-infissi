@@ -15,15 +15,18 @@ import DialogVisualizzatore from './DialogVisualizzatore'
 import { caricaDocumentoCommessa } from '@/lib/upload-documento'
 import { TIPI_DOCUMENTO_PRODUZIONE } from '@/types/produzione'
 import type { DocumentoCommessa } from '@/types/commessa'
+import type { QrDocumento } from '@/lib/qr-pdf'
 
 interface Props {
   commessaId: string
   documenti: DocumentoCommessa[]
+  /** QR della commessa da timbrare sui PDF aperti. */
+  qr?: QrDocumento
 }
 
 const labelTipo = (v: string) => TIPI_DOCUMENTO_PRODUZIONE.find((t) => t.value === v)?.label ?? v
 
-export default function DocumentiProduzione({ commessaId, documenti }: Props) {
+export default function DocumentiProduzione({ commessaId, documenti, qr }: Props) {
   const router = useRouter()
   const inputRef = useRef<HTMLInputElement>(null)
   const [tipo, setTipo] = useState('disegno')
@@ -150,6 +153,7 @@ export default function DocumentiProduzione({ commessaId, documenti }: Props) {
         url={viewer?.url ?? null}
         nome={viewer?.nome ?? ''}
         onClose={() => setViewer(null)}
+        qr={qr}
       />
     </section>
   )

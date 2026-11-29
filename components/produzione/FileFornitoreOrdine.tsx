@@ -14,10 +14,14 @@ import {
 } from '@/lib/conferme-ordine'
 import { formattaDataOra } from '@/lib/produzione-tracking'
 import type { FileFornitoreOrdine as FileFornitore } from '@/types/produzione'
+import type { QrDocumento } from '@/lib/qr-pdf'
+import DialogVisualizzatore from './DialogVisualizzatore'
 
 interface Props {
   ordine: { id: string; organization_id: string; richiede_conferma: boolean }
   file: FileFornitore[]
+  /** QR della commessa: se c'e', i file si aprono nel visualizzatore col QR. */
+  qr?: QrDocumento
 }
 
 const COLORI = {
@@ -29,7 +33,7 @@ const COLORI = {
 } as const
 
 /** Sotto la riga dell'ordine: stato della conferma e file arrivati dal fornitore. */
-export default function FileFornitoreOrdine({ ordine, file }: Props) {
+export default function FileFornitoreOrdine({ ordine, file, qr }: Props) {
   const router = useRouter()
   const inputRef = useRef<HTMLInputElement>(null)
   const [caricamento, setCaricamento] = useState(false)
@@ -37,7 +41,15 @@ export default function FileFornitoreOrdine({ ordine, file }: Props) {
   const documenti = file.filter((f) => f.tipo === 'documento')
   const inputId = `conferma-manuale-${ordine.id}`
 
-  const apri = async (path: string) => {
+  const [viewer, setViewer] = useState<{ url: string; nome: string } | null>(null)
+
+  const apri = async (path: string, nome: string) => {
+    if (qr) {
+      const url = await getUrlFileFornitore(path)
+      if (url) setViewer({ url, nome })
+      else toast.error('File non disponibile')
+      return
+    }
     // La finestra si apre subito, nel click: dopo l'attesa i browser la bloccherebbero.
     const finestra = window.open('', '_blank')
     const url = await getUrlFileFornitore(path)
@@ -107,7 +119,7 @@ export default function FileFornitoreOrdine({ ordine, file }: Props) {
       )}
 
       {stato === 'firmata_manuale' && conferma?.firmata_path && (
-        <button type="button" onClick={() => apri(conferma.firmata_path as string)}
+        <button type="button" onClick={() => apri(conferma.firmata_path as string, conferma.nome_file)}
           className="text-[#0E8F9C] hover:underline">
           Apri
         </button>
@@ -117,7 +129,7 @@ export default function FileFornitoreOrdine({ ordine, file }: Props) {
         <button
           key={d.id}
           type="button"
-          onClick={() => apri(d.storage_path)}
+          onClick={() => apri(d.storage_path, d.nome_file)}
           title={`Caricato dal fornitore il ${formattaDataOra(d.created_at)}`}
           className="inline-flex max-w-56 items-center gap-1 rounded-md border border-gray-200 px-2 py-0.5 text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
         >
@@ -146,6 +158,12 @@ export default function FileFornitoreOrdine({ ordine, file }: Props) {
           />
         </>
       )}
+      <DialogVisualizzatore
+        url={viewer?.url ?? null}
+        nome={viewer?.nome ?? ''}
+        onClose={() => setViewer(null)}
+        qr={qr}
+      />
     </div>
   )
 }

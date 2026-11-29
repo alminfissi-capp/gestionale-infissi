@@ -934,6 +934,7 @@ export default function TabellaCommesse({
           onOpenChange={(v) => { if (!v) setDialogDocumenti(null) }}
           commessaId={dialogDocumenti.id}
           clienteNome={dialogDocumenti.cliente_nome}
+          numeroCommessa={dialogDocumenti.numero_commessa ?? ''}
           documenti={dialogDocumenti.documenti}
         />
       )}

@@ -12,6 +12,7 @@ import { createClient } from '@/lib/supabase/client'
 import { mimeAllegato, percorsoAllegatoOrdine, validaAllegato } from '@/lib/allegati-ordine'
 import { getDocumentoSignedUrl } from '@/actions/produzione-documenti'
 import DialogVisualizzatore from './DialogVisualizzatore'
+import type { QrDocumento } from '@/lib/qr-pdf'
 import type { AllegatoOrdine } from '@/types/produzione'
 
 interface Props {
@@ -22,13 +23,15 @@ interface Props {
    * ogni ordine.
    */
   ordineId: string | null
+  /** QR della commessa dell'ordine; assente per gli ordini di magazzino. */
+  qr?: QrDocumento
   inAttesa?: File[]
   onInAttesaChange?: (files: File[]) => void
 }
 
 const isImmagine = (a: AllegatoOrdine) => (a.content_type ?? '').startsWith('image/')
 
-export default function AllegatiOrdine({ ordineId, inAttesa = [], onInAttesaChange }: Props) {
+export default function AllegatiOrdine({ ordineId, inAttesa = [], onInAttesaChange, qr }: Props) {
   const inputRef = useRef<HTMLInputElement>(null)
   const [allegati, setAllegati] = useState<AllegatoOrdine[]>([])
   const [caricamento, setCaricamento] = useState(false)
@@ -171,6 +174,7 @@ export default function AllegatiOrdine({ ordineId, inAttesa = [], onInAttesaChan
         url={viewer?.url ?? null}
         nome={viewer?.nome ?? ''}
         onClose={() => setViewer(null)}
+        qr={qr}
       />
     </div>
   )

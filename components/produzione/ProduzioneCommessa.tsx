@@ -15,6 +15,7 @@ import DocumentiProduzione from './DocumentiProduzione'
 import AttivitaCommessa from './AttivitaCommessa'
 import GraficoAvanzamento from './GraficoAvanzamento'
 import DialogVisualizzatore from './DialogVisualizzatore'
+import { qrDocumentoCommessa } from '@/lib/qr-commessa'
 import OrdinePDF from './OrdinePDF'
 import type { IntestazionePDF } from './OrdinePDF'
 import StatoInvioOrdine from '@/components/produzione/StatoInvioOrdine'
@@ -59,6 +60,8 @@ export default function ProduzioneCommessa({
   commessa, ordini, fornitori, numeroProposto, documenti, intestazione, tracking, fileFornitore,
   tornaACommesse,
 }: Props) {
+  // Timbrato sui PDF della commessa aperti da qui (mai su quelli inviati).
+  const qr = qrDocumentoCommessa(commessa.id, commessa.numero_commessa)
   const router = useRouter()
   // Attivita' e avanzamento vengono dallo stesso stato: l'anello si muove
   // nell'istante in cui si spunta "completata".
@@ -422,7 +425,7 @@ export default function ProduzioneCommessa({
                   {o.richiede_conferma || (fileFornitore[o.id]?.length ?? 0) > 0 ? (
                     <tr>
                       <td colSpan={7} className="px-2 pb-2">
-                        <FileFornitoreOrdine ordine={o} file={fileFornitore[o.id] ?? []} />
+                        <FileFornitoreOrdine ordine={o} file={fileFornitore[o.id] ?? []} qr={qr} />
                       </td>
                     </tr>
                   ) : null}
@@ -450,7 +453,7 @@ export default function ProduzioneCommessa({
       {/* Documenti a tre quarti, anello di avanzamento nel quadrato accanto */}
       <div className="grid gap-4 lg:grid-cols-4">
         <div className="lg:col-span-3">
-          <DocumentiProduzione commessaId={commessa.id} documenti={documenti} />
+          <DocumentiProduzione commessaId={commessa.id} documenti={documenti} qr={qr} />
         </div>
         <div className="lg:col-span-1">
           <div className="flex aspect-square flex-col items-center justify-center gap-3 rounded-lg border border-gray-200 dark:border-gray-800 p-4">
@@ -482,12 +485,14 @@ export default function ProduzioneCommessa({
         ordine={inModifica}
         fornitori={fornitori}
         numeroProposto={numeroProposto}
+        qr={qr}
       />
 
       <DialogVisualizzatore
         url={viewer?.url ?? null}
         nome={viewer?.nome ?? ''}
         onClose={() => setViewer(null)}
+        qr={qr}
       />
     </div>
   )
