@@ -2,6 +2,7 @@
 
 import { useEffect } from 'react'
 import { toast } from 'sonner'
+import { isPaginaEsterna } from '@/lib/pagine-esterne'
 
 /**
  * Registra il service worker e avvisa quando esce una versione nuova.
@@ -14,6 +15,9 @@ export function ServiceWorkerRegistration() {
   useEffect(() => {
     if (process.env.NODE_ENV === 'development') return
     if (!('serviceWorker' in navigator)) return
+    // Fornitori e clienti: niente app offline e niente banner di aggiornamento.
+    // Si controlla solo all'apertura: da queste pagine non si naviga nel gestionale.
+    if (isPaginaEsterna(window.location.pathname)) return
 
     // Il worker nuovo prende il controllo solo dopo lo SKIP_WAITING che manda
     // il pulsante qui sotto: a quel punto la pagina va ricaricata per allineare

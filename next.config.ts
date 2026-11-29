@@ -40,4 +40,8 @@ export default withSerwist({
   // "impossibile raggiungere il sito". Revisione nuova a ogni build.
   additionalPrecacheEntries: [{ url: '/offline', revision: randomUUID() }],
   disable: process.env.NODE_ENV === 'development',
+  // Il worker lo registra solo components/pwa/ServiceWorkerRegistration, che
+  // salta le pagine di fornitori e clienti (lib/pagine-esterne.ts). Con la
+  // registrazione automatica di Serwist si installava anche su /o/ e /p/.
+  register: false,
 })(nextConfig)
