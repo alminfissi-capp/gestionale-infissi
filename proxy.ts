@@ -42,6 +42,10 @@ export async function proxy(request: NextRequest) {
   if (!user && pathname !== '/login') {
     const url = request.nextUrl.clone()
     url.pathname = '/login'
+    url.search = ''
+    // Dopo l'accesso si torna qui: chi inquadra il QR di una commessa deve
+    // arrivare alla commessa, non alla pagina iniziale.
+    if (pathname !== '/') url.searchParams.set('da', pathname + request.nextUrl.search)
     return NextResponse.redirect(url)
   }
 

@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
+import { percorsoDopoLogin } from '@/lib/qr-commessa'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -27,8 +28,9 @@ export default function LoginPage() {
       return
     }
 
-    // Il middleware gestisce il redirect
-    window.location.href = '/'
+    // Si torna alla pagina chiesta prima del login (es. dal QR di una commessa);
+    // senza, la home sceglie il primo modulo accessibile.
+    window.location.href = percorsoDopoLogin(new URLSearchParams(window.location.search).get('da'))
   }
 
   return (

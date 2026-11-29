@@ -3,7 +3,7 @@
 import { useState, useRef, useEffect, Fragment } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
-import { ArrowLeft, Plus, Pencil, Trash2, AlertTriangle, Eye, Mail, Factory, Calculator } from 'lucide-react'
+import { ArrowLeft, Plus, Pencil, Trash2, AlertTriangle, Eye, Mail, Factory, Calculator, QrCode } from 'lucide-react'
 import { pdf } from '@react-pdf/renderer'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -322,6 +322,11 @@ export default function ProduzioneCommessa({
             modificabile={puoModificareStato}
             dimensione="md"
           />
+          <Link href={`/produzione/${commessa.id}/qr`} className="ml-auto">
+            <Button variant="outline" size="sm" className="gap-2">
+              <QrCode className="h-4 w-4" /> Stampa QR
+            </Button>
+          </Link>
         </div>
         <p className="text-sm text-gray-500 dark:text-gray-400">{commessa.cliente_nome}</p>
         {puoVedereContabilita && (
