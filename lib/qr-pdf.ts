@@ -32,7 +32,7 @@ function sposta(x: number, y: number, dx: number, dy: number, r: number) {
 export async function timbraQrSuPdf(pdf: ArrayBuffer, qr: QrDocumento): Promise<Uint8Array> {
   const doc = await PDFDocument.load(pdf.slice(0))
   const png = await doc.embedPng(
-    await QRCode.toDataURL(qr.url, { margin: 1, width: 256, errorCorrectionLevel: 'M' })
+    await QRCode.toDataURL(qr.url, { margin: 2, width: 256, errorCorrectionLevel: 'M' })
   )
   const font = await doc.embedFont(StandardFonts.HelveticaBold)
   const larghezzaTesto = font.widthOfTextAtSize(qr.numero, CORPO_SCRITTA_PT)

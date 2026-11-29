@@ -21,7 +21,10 @@ export function etichettaCommessa(numero: string | null | undefined): string {
  */
 export function percorsoDopoLogin(da: string | null | undefined): string {
   if (!da || !da.startsWith('/')) return '/'
-  if (da.startsWith('//') || da.startsWith('/\\')) return '/'
+  // Caratteri di controllo e barre rovesciate: il browser toglie tab e a capo
+  // dall'indirizzo e tratta "\" come "/", quindi "/\t/sito" diventerebbe "//sito".
+  if (/[\x00-\x1F\x7F\\]/.test(da)) return '/'
+  if (da.startsWith('//')) return '/'
   if (da === '/login' || da.startsWith('/login?') || da.startsWith('/login/')) return '/'
   return da
 }
@@ -63,4 +66,15 @@ export function qrDocumentoCommessa(
     (typeof window !== 'undefined' ? window.location.origin : '')
 ): { url: string; numero: string } {
   return { url: urlQrCommessa(origin, commessaId), numero: etichettaCommessa(numero) }
+}
+
+/**
+ * Regole di stampa della pagina etichette. globals.css impone `size: A4` e
+ * `overflow: visible !important` a tutta la stampa: senza `size: auto`
+ * l'etichetta singola uscirebbe in A4 anche su una stampante di etichette, e
+ * senza l'overflow nascosto un nome lungo finirebbe nell'etichetta accanto.
+ */
+export function cssStampaEtichette(modo: 'singola' | 'a4'): string {
+  const pagina = modo === 'singola' ? '@page { size: auto; margin: 0 }' : '@page { size: A4; margin: 8mm }'
+  return `${pagina}\n@media print { .etichetta-qr, .etichetta-qr * { overflow: hidden !important } }`
 }

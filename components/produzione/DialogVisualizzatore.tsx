@@ -49,7 +49,12 @@ export default function DialogVisualizzatore({ url, nome, onClose, qr }: Props) 
     })()
     return () => {
       annullato = true
-      if (creato) URL.revokeObjectURL(creato)
+      if (creato) {
+        URL.revokeObjectURL(creato)
+        // Riaprendo lo stesso documento non si deve mostrare il blob ormai revocato.
+        const revocato = creato
+        setTimbrato((t) => (t?.src === revocato ? null : t))
+      }
     }
   }, [vuoleQr, url, qrUrl, qrNumero, chiave])
 
