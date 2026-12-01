@@ -89,6 +89,20 @@ async function main() {
   }
   console.log(`\n  Articoli: ${importati} importati, ${errori} errori`)
 
+  // Tutto il catalogo ESP viene da Edilsider: gli articoli nuovi (fornitore vuoto)
+  // gli vengono assegnati. Chi ha gia' un fornitore, magari cambiato a mano, resta com'e'.
+  const { data: edilsider } = await supabase
+    .from('fornitori').select('id').eq('organization_id', orgId).ilike('nome', 'edilsider%').limit(1).maybeSingle()
+  if (edilsider) {
+    const { error, count } = await supabase
+      .from('catalogo_articoli')
+      .update({ fornitore_principale_id: edilsider.id }, { count: 'exact' })
+      .eq('organization_id', orgId).not('reparto', 'is', null).is('fornitore_principale_id', null)
+    console.log(error ? `  Fornitore Edilsider: errore ${error.message}` : `  Fornitore Edilsider assegnato a ${count} articoli nuovi`)
+  } else {
+    console.log('  Fornitore Edilsider non trovato in anagrafica: articoli lasciati senza fornitore')
+  }
+
   // ── Import catalogo_prezzi (solo righe con prezzo valorizzato) ──────────────
   const prezziRows = articoli
     .filter(r => r.prezzo !== null && r.prezzo !== undefined)

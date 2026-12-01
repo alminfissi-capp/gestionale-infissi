@@ -12,6 +12,8 @@ export type FiltriCatalogo = {
   reparto?: number
   gruppo?: string
   cerca?: string
+  /** Solo gli articoli di questo fornitore (fornitore_principale_id). */
+  fornitore?: string
   pagina?: number
 }
 

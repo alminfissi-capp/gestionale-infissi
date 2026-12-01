@@ -768,6 +768,9 @@ export async function getProdottiCatalogoESP(
   if (filtri.gruppo !== undefined && filtri.gruppo !== null) {
     query = query.eq('gruppo', filtri.gruppo)
   }
+  if (filtri.fornitore) {
+    query = query.eq('fornitore_principale_id', filtri.fornitore)
+  }
   if (filtri.cerca) {
     // Escape delle virgole nel testo di ricerca per non rompere il parser PostgREST
     const cercaEscaped = filtri.cerca.replace(/,/g, '%2C')

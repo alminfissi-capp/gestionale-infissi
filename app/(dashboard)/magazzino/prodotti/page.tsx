@@ -11,11 +11,12 @@ import {
 import { getOrgId } from '@/lib/auth'
 import FiltriRepartoHorizontal from '@/components/magazzino/FiltriRepartoHorizontal'
 import CercaCatalogoESP from '@/components/magazzino/catalogo-esp/CercaCatalogoESP'
+import FiltroFornitoreCatalogo from '@/components/magazzino/catalogo-esp/FiltroFornitoreCatalogo'
 import TabellaProdotti from '@/components/magazzino/TabellaProdotti'
 import PreventivoScraperBadge from '@/components/magazzino/PreventivoScraperBadge'
 
 type PageProps = {
-  searchParams: Promise<{ reparto?: string; cerca?: string; pagina?: string }>
+  searchParams: Promise<{ reparto?: string; cerca?: string; fornitore?: string; pagina?: string }>
 }
 
 export default async function ProdottiPage({ searchParams }: PageProps) {
@@ -32,7 +33,7 @@ export default async function ProdottiPage({ searchParams }: PageProps) {
     orgId,
     scraperPreventivo,
   ] = await Promise.all([
-    getProdottiCatalogoESP({ reparto, cerca: sp.cerca, pagina }),
+    getProdottiCatalogoESP({ reparto, cerca: sp.cerca, fornitore: sp.fornitore, pagina }),
     getRepartiConteggio(),
     getCategorieMagazzino(),
     getFornitori(),
@@ -42,6 +43,7 @@ export default async function ProdottiPage({ searchParams }: PageProps) {
   ])
 
   const totaleArticoli = conteggiReparti.reduce((s, r) => s + r.cnt, 0)
+  const fornitoreScelto = sp.fornitore ? fornitori.find((f) => f.id === sp.fornitore) : undefined
   const supabaseUrl    = process.env.NEXT_PUBLIC_SUPABASE_URL
 
   const prezziCache = await getPrezziCache(prodotti.map((p) => p.codice))
@@ -60,7 +62,9 @@ export default async function ProdottiPage({ searchParams }: PageProps) {
         <div>
           <h1 className="text-2xl font-bold text-gray-900">Prodotti</h1>
           <p className="text-sm text-gray-500 mt-1">
-            {totaleArticoli.toLocaleString('it-IT')} articoli totali
+            {fornitoreScelto
+              ? `${totale.toLocaleString('it-IT')} articoli di ${fornitoreScelto.nome}`
+              : `${totaleArticoli.toLocaleString('it-IT')} articoli totali`}
           </p>
         </div>
         <PreventivoScraperBadge iniziale={scraperPreventivo} />
@@ -76,9 +80,14 @@ export default async function ProdottiPage({ searchParams }: PageProps) {
 
       {/* Ricerca + tabella full-width */}
       <div className="flex flex-col gap-3">
-        <Suspense>
-          <CercaCatalogoESP />
-        </Suspense>
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+          <Suspense>
+            <CercaCatalogoESP />
+          </Suspense>
+          <Suspense>
+            <FiltroFornitoreCatalogo fornitori={fornitori} />
+          </Suspense>
+        </div>
         <Suspense>
           <TabellaProdotti
             prodotti={prodottiConUrl}
