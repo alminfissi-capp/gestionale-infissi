@@ -91,7 +91,7 @@ export default function FileFornitoreOrdine({ ordine, file, qr }: Props) {
   }
 
   return (
-    <div className="flex flex-wrap items-center gap-2 text-xs">
+    <div className="relative flex flex-wrap items-center gap-2 text-xs">
       {stato !== 'non_richiesta' && (
         <span className={`inline-flex items-center rounded-full px-2 py-0.5 font-medium ${COLORI[stato]}`}>
           Conferma: {ETICHETTE_STATO_CONFERMA[stato]}

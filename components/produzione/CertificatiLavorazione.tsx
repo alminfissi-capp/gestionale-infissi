@@ -95,7 +95,7 @@ export default function CertificatiLavorazione({ commessaId, documenti, qr }: Pr
         const inputId = `carica-${g.tipo}`
         return (
           <div key={g.tipo} className="space-y-2">
-            <div className="flex items-center justify-between gap-3">
+            <div className="relative flex items-center justify-between gap-3">
               <h3 className="text-sm font-medium text-gray-700 dark:text-gray-300">{g.titolo}</h3>
               <input
                 id={inputId}

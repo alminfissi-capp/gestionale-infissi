@@ -59,7 +59,7 @@ export default function TimbroConferme({ timbro: timbroIniziale }: { timbro: str
             <span className="text-xs text-gray-400">Nessuna immagine</span>
           )}
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="relative flex flex-wrap gap-2">
           <label
             htmlFor="carica-timbro-conferme"
             className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border px-3 text-xs font-medium hover:bg-accent"
