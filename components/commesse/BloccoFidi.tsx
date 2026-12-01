@@ -1,15 +1,16 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
-import { Landmark, Pencil, Plus, Trash2 } from 'lucide-react'
+import { FileText, Landmark, Pencil, Plus, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { formatEuro } from '@/lib/pricing'
 import { riepilogoBanche, type AnticipoRow, type InfoCommessa, type LineaCreditoRow } from '@/lib/banche'
 import { setAnticipoRimborsato, deleteAnticipo } from '@/actions/banche'
 import DialogAnticipo from './DialogAnticipo'
+import VisualizzatoreDistinta from './VisualizzatoreDistinta'
 import type { AnticipoFattura, LineaCredito, OpzioneCommessa } from '@/types/commessa'
 
 // Un anticipo può coprire più commesse: si elencano tutte, perché il residuo mostrato
@@ -42,6 +43,15 @@ export default function BloccoFidi({ linee, anticipi, commesse, oggi }: Props) {
   const [pendingId, setPendingId] = useState<string | null>(null)
 
   const perId = useMemo(() => new Map(anticipi.map((a) => [a.id, a])), [anticipi])
+  // Distinta aperta nel visualizzatore: sempre raggiungibile, anche da rimborsato.
+  const [distintaDi, setDistintaDi] = useState<AnticipoFattura | null>(null)
+  const chiudiDistinta = useCallback(() => setDistintaDi(null), [])
+  const pulsanteDistinta = (a: AnticipoFattura) =>
+    a.distinta_path ? (
+      <Button variant="ghost" size="icon" className="h-7 w-7 text-gray-400 hover:text-gray-700 shrink-0" title="Distinta della banca" aria-label="Apri la distinta" onClick={() => setDistintaDi(a)}>
+        <FileText className="h-3.5 w-3.5" />
+      </Button>
+    ) : null
 
   const infoCommesse = useMemo(() => {
     const map: Record<string, InfoCommessa> = {}
@@ -183,6 +193,7 @@ export default function BloccoFidi({ linee, anticipi, commesse, oggi }: Props) {
                           </span>
                         )}
                       </span>
+                      {pulsanteDistinta(originale)}
                       <Button variant="ghost" size="icon" className="h-7 w-7 text-gray-400 hover:text-gray-700 shrink-0" disabled={inCorso} title="Modifica" aria-label="Modifica anticipo" onClick={() => apri(originale)}>
                         <Pencil className="h-3.5 w-3.5" />
                       </Button>
@@ -204,7 +215,7 @@ export default function BloccoFidi({ linee, anticipi, commesse, oggi }: Props) {
                 {mostraRimborsati && chiusi.map((a) => {
                   const inCorso = pendingId === a.id
                   return (
-                    <li key={a.id} className="flex flex-wrap items-center gap-2 rounded px-2 py-1.5 text-sm text-gray-400 line-through">
+                    <li key={a.id} className="flex flex-wrap items-center gap-2 rounded px-2 py-1.5 text-sm text-gray-400">
                       <Checkbox
                         checked
                         onCheckedChange={() => handleRimborso(a, false)}
@@ -212,8 +223,9 @@ export default function BloccoFidi({ linee, anticipi, commesse, oggi }: Props) {
                         title="Riapri l'anticipo"
                         aria-label="Riapri l'anticipo"
                       />
-                      <span className="flex-1 min-w-0 truncate">{a.descrizione || 'Anticipo'}</span>
-                      <span className="shrink-0">{formatEuro(a.importo)}</span>
+                      <span className="flex-1 min-w-0 truncate line-through">{a.descrizione || 'Anticipo'}</span>
+                      <span className="shrink-0 line-through">{formatEuro(a.importo)}</span>
+                      {pulsanteDistinta(a)}
                     </li>
                   )
                 })}
@@ -236,8 +248,15 @@ export default function BloccoFidi({ linee, anticipi, commesse, oggi }: Props) {
           linee={linee}
           commesse={commesse}
           anticipo={inModifica}
+          riferimentiEsistenti={anticipi.map((a) => a.descrizione.trim()).filter(Boolean)}
         />
       )}
+
+      <VisualizzatoreDistinta
+        anticipoId={distintaDi?.id ?? null}
+        nome={distintaDi?.descrizione || 'Anticipo'}
+        onClose={chiudiDistinta}
+      />
     </div>
   )
 }
