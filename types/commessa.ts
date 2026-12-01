@@ -350,6 +350,8 @@ export type AnticipoFattura = {
   data_scadenza: string | null
   rimborsato: boolean
   rimborsato_at: string | null
+  // PDF della distinta della banca su Storage (commesse-docs). Resta anche da rimborsato.
+  distinta_path: string | null
   created_at: string
   updated_at: string
 }

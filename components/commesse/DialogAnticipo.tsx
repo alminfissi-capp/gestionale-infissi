@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import {
@@ -9,12 +9,20 @@ import {
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { X } from 'lucide-react'
+import { FileText, Loader2, Upload, X } from 'lucide-react'
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select'
 import { ComboboxField } from '@/components/ui/combobox-field'
-import { createAnticipo, updateAnticipo, getAccontiPerCommesse } from '@/actions/banche'
+import {
+  createAnticipo, updateAnticipo, getAccontiPerCommesse, getCommessePerFattura, setDistintaAnticipo,
+} from '@/actions/banche'
+import { estraiTestoPdf } from '@/lib/pdfText'
+import {
+  leggiDistinta, riferimentoFattura, lineaPerConto, type Distinta, type FatturaDistinta,
+} from '@/lib/distinta-anticipo'
+import { caricaDistinta } from '@/lib/distinta-upload'
+import VisualizzatoreDistinta from './VisualizzatoreDistinta'
 import { formatEuro, parseImporto } from '@/lib/pricing'
 import type {
   AnticipoFattura, LineaCredito, OpzioneCommessa, AccontoSelezionabile,
@@ -34,6 +42,8 @@ interface Props {
   linee: LineaCredito[]
   commesse: OpzioneCommessa[]
   anticipo: AnticipoFattura | null // null = nuovo
+  /** Riferimenti degli anticipi gia' inseriti, per avvisare di una fattura anticipata due volte. */
+  riferimentiEsistenti?: string[]
 }
 
 // Due modi di inserire un anticipo: legato a commesse registrate (il rientro si ricava
@@ -41,7 +51,9 @@ interface Props {
 // (il rientro si scrive a mano).
 type Modo = 'commesse' | 'libero'
 
-export default function DialogAnticipo({ open, onOpenChange, linee, commesse, anticipo }: Props) {
+export default function DialogAnticipo({
+  open, onOpenChange, linee, commesse, anticipo, riferimentiEsistenti = [],
+}: Props) {
   const router = useRouter()
   const [modo, setModo] = useState<Modo>(
     anticipo && anticipo.commesse_ids.length === 0 ? 'libero' : 'commesse',
@@ -61,6 +73,13 @@ export default function DialogAnticipo({ open, onOpenChange, linee, commesse, an
   const [accontiIds, setAccontiIds] = useState<string[]>(anticipo?.acconti_ids ?? [])
   const [acconti, setAcconti] = useState<AccontoSelezionabile[]>([])
   const [caricandoAcconti, setCaricandoAcconti] = useState(false)
+  // Distinta della banca: il file si allega al salvataggio. Su un anticipo gia'
+  // salvato si allega soltanto, senza toccare i campi (la scadenza puo' essere
+  // stata prorogata a mano).
+  const [distinta, setDistinta] = useState<File | null>(null)
+  const [leggendo, setLeggendo] = useState(false)
+  const [scelte, setScelte] = useState<{ distinta: Distinta; fatture: FatturaDistinta[] } | null>(null)
+  const [vediDistinta, setVediDistinta] = useState(false)
 
   // Si ricaricano quando cambiano le commesse collegate: gli acconti da cui scegliere
   // sono quelli incassati su quelle commesse.
@@ -108,6 +127,57 @@ export default function DialogAnticipo({ open, onOpenChange, linee, commesse, an
     setCommesseIds((cur) => [...cur, id])
   }
 
+  const applicaFattura = async (d: Distinta, f: FatturaDistinta) => {
+    setScelte(null)
+    const linea = lineaPerConto(linee, d.contoAddebito)
+    if (linea) setLineaId(linea.id)
+    setDescrizione(riferimentoFattura(f))
+    setImporto(f.importoAnticipato.toFixed(2).replace('.', ','))
+    if (d.dataOperazione) setErogazione(d.dataOperazione)
+    setScadenza(f.scadenza)
+    try {
+      const ids = await getCommessePerFattura(f.numero, f.anno)
+      const note = ids.filter((id) => commesse.some((c) => c.id === id))
+      if (note.length > 0) {
+        setModo('commesse')
+        setCommesseIds(note)
+      }
+    } catch {
+      // Le commesse si scelgono a mano come sempre: non e' un errore da mostrare.
+    }
+  }
+
+  const scegliDistinta = async (file: File | undefined) => {
+    if (!file) return
+    if (anticipo) {
+      setDistinta(file)
+      toast.success('Distinta pronta: viene allegata al salvataggio')
+      return
+    }
+    setLeggendo(true)
+    const url = URL.createObjectURL(file)
+    try {
+      const letta = leggiDistinta(await estraiTestoPdf(url))
+      if (!letta) {
+        toast.error('Non sembra una distinta di anticipo fatture')
+        return
+      }
+      setDistinta(file)
+      if (letta.fatture.length === 1) await applicaFattura(letta, letta.fatture[0])
+      else setScelte({ distinta: letta, fatture: letta.fatture })
+    } catch {
+      toast.error('Impossibile leggere il PDF')
+    } finally {
+      URL.revokeObjectURL(url)
+      setLeggendo(false)
+    }
+  }
+
+  const chiudiVisualizzatore = useCallback(() => setVediDistinta(false), [])
+
+  const giaAnticipata =
+    !anticipo && descrizione.trim() !== '' && riferimentiEsistenti.includes(descrizione.trim())
+
   const handleSalva = async () => {
     if (!lineaId) { toast.error('Scegli la linea di credito'); return }
     const valore = parseImporto(importo)
@@ -135,8 +205,18 @@ export default function DialogAnticipo({ open, onOpenChange, linee, commesse, an
         data_erogazione: erogazione || null,
         data_scadenza: scadenza || null,
       }
+      const id = anticipo ? anticipo.id : (await createAnticipo(input)).id
       if (anticipo) await updateAnticipo(anticipo.id, input)
-      else await createAnticipo(input)
+      if (distinta) {
+        try {
+          await setDistintaAnticipo(id, await caricaDistinta(distinta, id))
+        } catch {
+          toast.error('Anticipo salvato, ma la distinta non è stata allegata: riprova dal dialog')
+          onOpenChange(false)
+          router.refresh()
+          return
+        }
+      }
       toast.success(anticipo ? 'Anticipo aggiornato' : 'Anticipo aggiunto')
       onOpenChange(false)
       router.refresh()
@@ -155,6 +235,61 @@ export default function DialogAnticipo({ open, onOpenChange, linee, commesse, an
         </DialogHeader>
 
         <div className="space-y-3">
+          {/* Distinta della banca: su un anticipo nuovo riempie i campi */}
+          <div className="relative flex flex-wrap items-center gap-2 rounded-md border border-dashed p-2">
+            <input
+              id="carica-distinta-anticipo"
+              type="file"
+              accept="application/pdf"
+              className="sr-only"
+              disabled={leggendo}
+              onChange={(e) => { void scegliDistinta(e.target.files?.[0]); e.target.value = '' }}
+            />
+            <Button asChild type="button" size="sm" variant="outline" disabled={leggendo}>
+              <label htmlFor="carica-distinta-anticipo" className="cursor-pointer gap-2">
+                {leggendo ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
+                {anticipo?.distinta_path || distinta ? 'Sostituisci distinta' : 'Carica distinta PDF'}
+              </label>
+            </Button>
+            {anticipo?.distinta_path && !distinta && (
+              <Button type="button" size="sm" variant="ghost" className="gap-2" onClick={() => setVediDistinta(true)}>
+                <FileText className="h-4 w-4" /> Vedi distinta
+              </Button>
+            )}
+            <span className="min-w-0 flex-1 truncate text-xs text-gray-500">
+              {distinta
+                ? `${distinta.name} · si allega al salvataggio`
+                : anticipo
+                  ? anticipo.distinta_path ? 'Distinta allegata' : 'Nessuna distinta allegata'
+                  : 'Compila i campi dalla distinta della banca'}
+            </span>
+          </div>
+
+          {scelte && (
+            <div className="space-y-1 rounded-md border bg-gray-50/60 p-2">
+              <p className="text-xs text-gray-600">
+                La distinta ha {scelte.fatture.length} fatture: un anticipo per ciascuna. Quale inserisci ora?
+              </p>
+              {scelte.fatture.map((f) => (
+                <button
+                  key={`${f.numero}-${f.anno}`}
+                  type="button"
+                  onClick={() => void applicaFattura(scelte.distinta, f)}
+                  className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm hover:bg-white"
+                >
+                  <span className="flex-1 min-w-0 truncate">{riferimentoFattura(f)} · {f.cliente}</span>
+                  <span className="shrink-0 font-medium">{formatEuro(f.importoAnticipato)}</span>
+                </button>
+              ))}
+            </div>
+          )}
+
+          {giaAnticipata && (
+            <p className="rounded-md border border-amber-300 bg-amber-50 px-2 py-1.5 text-xs text-amber-800">
+              Questa fattura risulta già anticipata
+            </p>
+          )}
+
           <div className="space-y-1.5">
             <Label>Linea di credito</Label>
             <Select value={lineaId} onValueChange={setLineaId}>
@@ -385,9 +520,16 @@ export default function DialogAnticipo({ open, onOpenChange, linee, commesse, an
 
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>Annulla</Button>
-          <Button onClick={handleSalva} disabled={saving}>{saving ? 'Salvo…' : 'Salva'}</Button>
+          <Button onClick={handleSalva} disabled={saving || leggendo}>{saving ? 'Salvo…' : 'Salva'}</Button>
         </DialogFooter>
       </DialogContent>
+      {anticipo && (
+        <VisualizzatoreDistinta
+          anticipoId={vediDistinta ? anticipo.id : null}
+          nome={anticipo.descrizione || 'Anticipo'}
+          onClose={chiudiVisualizzatore}
+        />
+      )}
     </Dialog>
   )
 }

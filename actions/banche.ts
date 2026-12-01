@@ -289,13 +289,109 @@ export async function setAnticipoRimborsato(id: string, rimborsato: boolean): Pr
 export async function deleteAnticipo(id: string): Promise<void> {
   const supabase = await createClient()
   const orgId = await getOrgId()
+  // Senza anticipo la distinta resterebbe un file che nessuno puo' aprire.
+  const { data: prima } = await supabase
+    .from('anticipi_fattura')
+    .select('distinta_path')
+    .eq('id', id)
+    .eq('organization_id', orgId)
+    .maybeSingle()
   const { error } = await supabase
     .from('anticipi_fattura')
     .delete()
     .eq('id', id)
     .eq('organization_id', orgId)
   if (error) throw new Error(error.message)
+  if (prima?.distinta_path) await supabase.storage.from(BUCKET_DISTINTE).remove([prima.distinta_path])
   revalida()
+}
+
+// ── Distinta della banca allegata all'anticipo ──────────────────────────────
+// Il PDF lo carica il browser (lib/distinta-upload.ts); qui si registra il
+// percorso. Spuntare "rimborsato" non tocca mai il file.
+
+const BUCKET_DISTINTE = 'commesse-docs'
+
+export async function setDistintaAnticipo(id: string, path: string): Promise<void> {
+  const supabase = await createClient()
+  const orgId = await getOrgId()
+  // Il percorso deve stare nella cartella dell'organizzazione e di questo anticipo.
+  if (!path.startsWith(`${orgId}/anticipi/${id}/`)) throw new Error('Percorso della distinta non valido')
+  const { data: prima, error: errPrima } = await supabase
+    .from('anticipi_fattura')
+    .select('distinta_path')
+    .eq('id', id)
+    .eq('organization_id', orgId)
+    .single()
+  if (errPrima) throw new Error(errPrima.message)
+  const { error } = await supabase
+    .from('anticipi_fattura')
+    .update({ distinta_path: path, updated_at: new Date().toISOString() })
+    .eq('id', id)
+    .eq('organization_id', orgId)
+  if (error) throw new Error(error.message)
+  if (prima.distinta_path && prima.distinta_path !== path) {
+    await supabase.storage.from(BUCKET_DISTINTE).remove([prima.distinta_path])
+  }
+  revalida()
+}
+
+// Ripiego del caricamento dal browser (su iOS/Android il client puo' non avere la
+// sessione). Le distinte pesano pochi KB: il limite ~4,5 MB di Vercel non pesa.
+export async function caricaDistintaDalServer(fd: FormData): Promise<string> {
+  const file = fd.get('file')
+  const anticipoId = String(fd.get('anticipoId') ?? '')
+  if (!(file instanceof Blob) || !anticipoId) throw new Error('Distinta mancante')
+  const supabase = await createClient()
+  const orgId = await getOrgId()
+  const path = `${orgId}/anticipi/${anticipoId}/${Date.now()}.pdf`
+  const { error } = await supabase.storage
+    .from(BUCKET_DISTINTE)
+    .upload(path, file, { contentType: 'application/pdf' })
+  if (error) throw new Error('Caricamento della distinta non riuscito')
+  return path
+}
+
+export async function getDistintaSignedUrl(id: string): Promise<string | null> {
+  const supabase = await createClient()
+  const orgId = await getOrgId()
+  const { data } = await supabase
+    .from('anticipi_fattura')
+    .select('distinta_path')
+    .eq('id', id)
+    .eq('organization_id', orgId)
+    .maybeSingle()
+  if (!data?.distinta_path) return null
+  const { data: firmato } = await supabase.storage
+    .from(BUCKET_DISTINTE)
+    .createSignedUrl(data.distinta_path, 3600)
+  return firmato?.signedUrl ?? null
+}
+
+// Le commesse a cui e' collegata la fattura anticipata (da Fatture in Cloud).
+// Vuoto se la fattura non c'e' o non e' legata a nessuna commessa.
+export async function getCommessePerFattura(numero: string, anno: number): Promise<string[]> {
+  const supabase = await createClient()
+  const orgId = await getOrgId()
+  const { data: fatture, error } = await supabase
+    .from('fatture_emesse')
+    .select('fic_id')
+    .eq('organization_id', orgId)
+    .eq('tipo', 'fattura')
+    .eq('numero', numero)
+    .gte('data', `${anno}-01-01`)
+    .lte('data', `${anno}-12-31`)
+  if (error) throw new Error(error.message)
+  const ficIds = (fatture ?? []).map((f) => f.fic_id)
+  if (ficIds.length === 0) return []
+  const { data: legami, error: errLegami } = await supabase
+    .from('commesse_fatture')
+    .select('commessa_id')
+    .eq('organization_id', orgId)
+    .eq('tipo_documento', 'fattura')
+    .in('fic_documento_id', ficIds)
+  if (errLegami) throw new Error(errLegami.message)
+  return [...new Set((legami ?? []).map((l) => l.commessa_id))]
 }
 
 // ── Commesse collegabili a un anticipo ──────────────────────────────────────
