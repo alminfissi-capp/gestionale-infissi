@@ -138,7 +138,7 @@ export default function DialogFornitore({ open, onOpenChange, fornitore }: Props
               </SelectContent>
             </Select>
             <p className="mt-1 text-xs text-gray-500">
-              Determina il colore della ricezione creata dagli ordini di questo fornitore.
+              Negli ordini di questo fornitore propone il tipo di ricezione in calendario (Barre, Vetri, Accessori). Sul singolo ordine si può cambiare.
             </p>
           </div>
           <label htmlFor="richiede-conferma" className="flex items-start gap-3 rounded-md border p-3">

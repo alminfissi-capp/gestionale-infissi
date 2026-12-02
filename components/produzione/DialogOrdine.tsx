@@ -22,6 +22,7 @@ import { calcolaTotaleOrdine, normalizzaNumeroOrdine, PREFISSO_ORDINE } from '@/
 import { createOrdine, getEventoOrdine, updateOrdine } from '@/actions/produzione'
 import { getTipiAttivita } from '@/actions/calendario'
 import type { TipoAttivita } from '@/types/calendario'
+import { tipoArrivoPerFornitore, type CategoriaCalendario } from '@/lib/produzione-calendario'
 import { STATI_ORDINE } from '@/types/produzione'
 import type { OrdineCompleto, RigaOrdineInput, StatoOrdine, CommessaOpzione, EventoOrdineInput } from '@/types/produzione'
 
@@ -30,7 +31,10 @@ interface Props {
   onOpenChange: (open: boolean) => void
   commessaId: string | null
   ordine: OrdineCompleto | null
-  fornitori: { id: string; nome: string; email: string | null; richiede_conferma?: boolean }[]
+  fornitori: {
+    id: string; nome: string; email: string | null; richiede_conferma?: boolean
+    categoria_calendario?: CategoriaCalendario | null
+  }[]
   numeroProposto: string
   /** Se presenti, mostra il selettore commessa (uso dal magazzino). */
   commesse?: CommessaOpzione[]
@@ -44,10 +48,6 @@ const MAGAZZINO = '__magazzino__'
 const ALTRO = '__altro__'
 const ORARI_CALENDARIO = { ora_inizio: '08:00', ora_fine: '10:00' }
 
-/** Tipo proposto per l'arrivo: il primo "ricezione" dell'anagrafica, altrimenti il primo di Produzione. */
-function tipoArrivoProposto(tipi: TipoAttivita[]): string {
-  return (tipi.find((t) => t.chiave.startsWith('ricez')) ?? tipi[0])?.chiave ?? ''
-}
 
 const formatGiorno = (iso: string) => iso.split('-').reverse().join('/')
 
@@ -75,6 +75,11 @@ export default function DialogOrdine({
   const [calendario, setCalendario] = useState<EventoOrdineInput>({ tipo: '', ...ORARI_CALENDARIO })
   const [calendarioLetto, setCalendarioLetto] = useState(false)
 
+  // Categoria del fornitore gia' salvato sull'ordine: propone il tipo dell'arrivo
+  // quando l'ordine non e' ancora in calendario.
+  const categoriaOrdine =
+    fornitori.find((f) => f.id === ordine?.fornitore_id)?.categoria_calendario ?? null
+
   useEffect(() => {
     if (!open) return
     let annullato = false
@@ -89,7 +94,7 @@ export default function DialogOrdine({
         if (annullato) return
         const produzione = tipi.filter((t) => t.ambito === 'produzione')
         setTipiProduzione(produzione)
-        setCalendario(esistente ?? { tipo: tipoArrivoProposto(produzione), ...ORARI_CALENDARIO })
+        setCalendario(esistente ?? { tipo: tipoArrivoPerFornitore(produzione, categoriaOrdine), ...ORARI_CALENDARIO })
         setInCalendario(esistente !== null)
         setCalendarioLetto(true)
       } catch {
@@ -97,7 +102,7 @@ export default function DialogOrdine({
       }
     })()
     return () => { annullato = true }
-  }, [open, ordine])
+  }, [open, ordine, categoriaOrdine])
 
   useEffect(() => {
     if (!open) return
@@ -127,11 +132,15 @@ export default function DialogOrdine({
     )
   }, [open, ordine, numeroProposto, commessaId])
 
-  // Cambiando fornitore l'interruttore prende la sua impostazione d'anagrafica;
-  // resta comunque modificabile sul singolo ordine.
+  // Cambiando fornitore conferma d'ordine e tipo d'arrivo in calendario prendono
+  // la sua impostazione d'anagrafica; restano modificabili sul singolo ordine.
   const scegliFornitore = (id: string) => {
+    const f = fornitori.find((x) => x.id === id)
     setFornitoreId(id)
-    setRichiedeConferma(Boolean(fornitori.find((f) => f.id === id)?.richiede_conferma))
+    setRichiedeConferma(Boolean(f?.richiede_conferma))
+    if (tipiProduzione.length > 0) {
+      setCalendario((c) => ({ ...c, tipo: tipoArrivoPerFornitore(tipiProduzione, f?.categoria_calendario) }))
+    }
   }
 
   /** Carica gli allegati scelti prima del salvataggio. Torna l'errore, o null. */

@@ -1,5 +1,6 @@
 'use server'
 
+import type { CategoriaCalendario } from '@/lib/produzione-calendario'
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
 import { getOrgId } from '@/lib/auth'
@@ -29,7 +30,10 @@ import { calcolaAvanzamento, AVANZAMENTO_VUOTO } from '@/lib/avanzamento'
 import { getAspettiTipo } from '@/actions/calendario'
 import { getSettings, getLogoSignedUrl } from '@/actions/impostazioni'
 
-type FornitoreOpzione = { id: string; nome: string; email: string | null; richiede_conferma: boolean }
+type FornitoreOpzione = {
+  id: string; nome: string; email: string | null; richiede_conferma: boolean
+  categoria_calendario: CategoriaCalendario | null
+}
 
 // I NUMERIC arrivano da PostgREST come stringhe. Il null va tenuto tale: i
 // separatori non hanno quantita', e Number(null) la trasformerebbe in 0.
@@ -45,7 +49,7 @@ export async function getFornitoriPerOrdine(): Promise<FornitoreOpzione[]> {
   const orgId = await getOrgId()
   const { data } = await supabase
     .from('fornitori')
-    .select('id, nome, email, richiede_conferma')
+    .select('id, nome, email, richiede_conferma, categoria_calendario')
     .eq('organization_id', orgId)
     .order('nome', { ascending: true })
   return data ?? []
