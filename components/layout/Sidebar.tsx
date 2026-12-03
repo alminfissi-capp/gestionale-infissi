@@ -61,11 +61,15 @@ const NAV_ITEMS: NavItem[] = [
   { href: '/impostazioni/utenti', label: 'Gestione Utenti',     icon: UserCog,         modulo: 'impostazioni', adminOnly: true },
 ]
 
+/** Pallini accanto a "Produzione": rosso arrivi in ritardo, arancione conferme da firmare. */
+export type AvvisiProduzione = { ritardi: number; daFirmare: number }
+
 interface Props {
   logoUrl: string | null
   denominazione: string | null
   permessi: PermessiUtente
   isAdmin: boolean
+  avvisiProduzione: AvvisiProduzione | null
   collapsed: boolean
   onToggleCollapse: () => void
   mobileOpen: boolean
@@ -79,6 +83,7 @@ export default function Sidebar({
   denominazione,
   permessi,
   isAdmin,
+  avvisiProduzione,
   collapsed,
   onToggleCollapse,
   mobileOpen,
@@ -212,8 +217,38 @@ export default function Sidebar({
                   : 'text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800 hover:text-gray-900 dark:hover:text-gray-100 active:bg-gray-200 dark:active:bg-gray-700',
               )}
             >
-              <Icon className="h-4 w-4 shrink-0" />
+              <span className="relative shrink-0">
+                <Icon className="h-4 w-4" />
+                {/* Menu stretto: solo un puntino sull'icona, del colore più urgente */}
+                {href === '/produzione' && collapsed && avvisiProduzione &&
+                  (avvisiProduzione.ritardi > 0 || avvisiProduzione.daFirmare > 0) && (
+                  <span className={cn(
+                    'absolute -right-1 -top-1 hidden h-2 w-2 rounded-full lg:block',
+                    avvisiProduzione.ritardi > 0 ? 'bg-red-500' : 'bg-orange-500',
+                  )} />
+                )}
+              </span>
               <span className={cn('truncate', collapsed && 'lg:hidden')}>{label}</span>
+              {href === '/produzione' && avvisiProduzione && (
+                <span className={cn('ml-auto flex items-center gap-1', collapsed && 'lg:hidden')}>
+                  {avvisiProduzione.ritardi > 0 && (
+                    <span
+                      title={`${avvisiProduzione.ritardi} arrivi in ritardo`}
+                      className="min-w-5 rounded-full bg-red-500 px-1.5 text-center text-[11px] font-semibold leading-5 text-white"
+                    >
+                      {avvisiProduzione.ritardi}
+                    </span>
+                  )}
+                  {avvisiProduzione.daFirmare > 0 && (
+                    <span
+                      title={`${avvisiProduzione.daFirmare} conferme d’ordine da firmare`}
+                      className="min-w-5 rounded-full bg-orange-500 px-1.5 text-center text-[11px] font-semibold leading-5 text-white"
+                    >
+                      {avvisiProduzione.daFirmare}
+                    </span>
+                  )}
+                </span>
+              )}
             </Link>
           )
         })}

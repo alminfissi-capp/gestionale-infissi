@@ -136,7 +136,7 @@ export async function getCommessePerOrdine(): Promise<CommessaOpzione[]> {
   const orgId = await getOrgId()
   const { data } = await supabase
     .from('commesse')
-    .select('id, numero_commessa, cliente_nome')
+    .select('id, numero_commessa, cliente_nome, stato')
     .eq('organization_id', orgId)
     // Una vendita online non si ordina a un fornitore: non ha lavorazione.
     .eq('anonima', false)
@@ -235,9 +235,65 @@ export async function getOrdinePerPdf(ordineId: string): Promise<{
   }
 }
 
+/** La data di oggi come la legge isInRitardo (ora locale del server). */
+function oggiLocaleISO(): string {
+  const oggi = new Date()
+  return `${oggi.getFullYear()}-${String(oggi.getMonth() + 1).padStart(2, '0')}-${String(oggi.getDate()).padStart(2, '0')}`
+}
+
+/**
+ * Gli arrivi in ritardo che non passano dalle card del cruscotto: ordini del
+ * magazzino (senza commessa o con nominativo libero) e ordini di commesse fuori
+ * dalla vista. Senza questi un ritardo dal magazzino non lo vedrebbe nessuno.
+ */
+async function getRitardiFuoriCruscotto(commesseInVista: Set<string>): Promise<OrdineConCommessa[]> {
+  const supabase = await createClient()
+  const orgId = await getOrgId()
+  const [{ data: ordini }, fornitori] = await Promise.all([
+    supabase
+      .from('ordini_fornitore')
+      .select('*')
+      .eq('organization_id', orgId)
+      .not('stato', 'in', '(arrivato,annullato)')
+      .lt('data_consegna_prevista', oggiLocaleISO())
+      .order('data_consegna_prevista', { ascending: true }),
+    getFornitoriPerOrdine(),
+  ])
+  const fuori = (ordini ?? []).filter((o) => !o.commessa_id || !commesseInVista.has(o.commessa_id as string))
+  if (fuori.length === 0) return []
+
+  const commessaIds = [...new Set(fuori.map((o) => o.commessa_id).filter(Boolean))] as string[]
+  const { data: commesse } = commessaIds.length
+    ? await supabase.from('commesse').select('id, numero_commessa, cliente_nome').in('id', commessaIds)
+    : { data: [] as { id: string; numero_commessa: string; cliente_nome: string }[] }
+  const datiCommessa = new Map((commesse ?? []).map((c) => [c.id as string, c]))
+
+  // Le righe qui non servono: il riquadro "Da fare" non le mostra.
+  return componiOrdini(fuori, fornitori, new Map()).map((o) => {
+    const c = o.commessa_id ? datiCommessa.get(o.commessa_id) : undefined
+    return {
+      ...o,
+      numero_commessa: c?.numero_commessa ?? '',
+      cliente_nome: c?.cliente_nome ?? o.riferimento_libero ?? '',
+      fuori_cruscotto: true,
+    }
+  })
+}
+
 export async function getCruscottoProduzione(
   stati: StatoCommessa[] = STATI_COMMESSA_PRODUZIONE,
   archiviate = false
+): Promise<{ daFare: OrdineConCommessa[]; commesse: CommessaProduzione[] }> {
+  const base = await getCruscottoCommesse(stati, archiviate)
+  // In archivio "Da fare" resta vuoto, come prima.
+  if (archiviate) return base
+  const extra = await getRitardiFuoriCruscotto(new Set(base.commesse.map((c) => c.id)))
+  return { ...base, daFare: [...base.daFare, ...extra] }
+}
+
+async function getCruscottoCommesse(
+  stati: StatoCommessa[],
+  archiviate: boolean
 ): Promise<{ daFare: OrdineConCommessa[]; commesse: CommessaProduzione[] }> {
   const supabase = await createClient()
   const orgId = await getOrgId()
@@ -615,4 +671,49 @@ export async function setArchiviataCommessa(commessaId: string, archiviata: bool
     .eq('organization_id', orgId)
   if (error) throw new Error(error.message)
   revalidatePath('/produzione', 'layout')
+}
+
+/**
+ * I numeri del pallino accanto a "Produzione" nel menu: arrivi in ritardo
+ * (rosso) e conferme d'ordine da firmare (arancione), di tutti gli ordini:
+ * commesse e magazzino. Il cruscotto li mostra tutti, quindi i numeri tornano.
+ * Non lancia mai: un errore qui non deve rompere il layout di tutta l'app.
+ */
+export async function getAvvisiProduzione(): Promise<{ ritardi: number; daFirmare: number }> {
+  try {
+    const supabase = await createClient()
+    const orgId = await getOrgId()
+    const { data: conferme } = await supabase
+      .from('file_fornitore_ordine')
+      .select('ordine_id')
+      .eq('organization_id', orgId)
+      .eq('stato', 'da_firmare')
+    const ordiniConferme = [...new Set((conferme ?? []).map((c) => c.ordine_id as string))]
+
+    const [ritardi, ordiniValidi] = await Promise.all([
+      // Tutti gli ordini in ritardo: commesse, magazzino e nominativi liberi
+      supabase
+        .from('ordini_fornitore')
+        .select('id', { count: 'exact', head: true })
+        .eq('organization_id', orgId)
+        .not('stato', 'in', '(arrivato,annullato)')
+        .lt('data_consegna_prevista', oggiLocaleISO())
+        .then((r) => r.count ?? 0),
+      // Come getConfermeDaFirmare: le conferme di ordini annullati non contano
+      ordiniConferme.length
+        ? supabase
+            .from('ordini_fornitore')
+            .select('id')
+            .eq('organization_id', orgId)
+            .in('id', ordiniConferme)
+            .neq('stato', 'annullato')
+            .then((r) => new Set((r.data ?? []).map((o) => o.id as string)))
+        : Promise.resolve(new Set<string>()),
+    ])
+
+    const daFirmare = (conferme ?? []).filter((c) => ordiniValidi.has(c.ordine_id as string)).length
+    return { ritardi, daFirmare }
+  } catch {
+    return { ritardi: 0, daFirmare: 0 }
+  }
 }
