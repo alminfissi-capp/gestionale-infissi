@@ -7,7 +7,7 @@ import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter,
 } from '@/components/ui/dialog'
 import {
-  Select, SelectContent, SelectItem, SelectSeparator, SelectTrigger, SelectValue,
+  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -15,6 +15,7 @@ import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { Switch } from '@/components/ui/switch'
 import RigheOrdine from './RigheOrdine'
+import SceltaCommessaOrdine from './SceltaCommessaOrdine'
 import AllegatiOrdine, { caricaAllegatoOrdine } from './AllegatiOrdine'
 import type { QrDocumento } from '@/lib/qr-pdf'
 import { formatEuro } from '@/lib/pricing'
@@ -46,6 +47,8 @@ const oggiISO = () => new Date().toISOString().slice(0, 10)
 const MAGAZZINO = '__magazzino__'
 /** Nominativo scritto a mano (es. sostituzione in garanzia senza commessa) */
 const ALTRO = '__altro__'
+/** Commesse finite: non ricevono piu' ordini, fuori dall'elenco perche' non cresca all'infinito. */
+const STATI_CHIUSI = new Set(['concluso', 'annullato'])
 const ORARI_CALENDARIO = { ora_inizio: '08:00', ora_fine: '10:00' }
 
 
@@ -77,6 +80,12 @@ export default function DialogOrdine({
 
   // Categoria del fornitore gia' salvato sull'ordine: propone il tipo dell'arrivo
   // quando l'ordine non e' ancora in calendario.
+  // L'elenco senza le commesse chiuse, tranne quella gia' legata all'ordine
+  // che si modifica (altrimenti il campo resterebbe vuoto).
+  const commesseSceglibili = (commesse ?? []).filter(
+    (c) => !c.stato || !STATI_CHIUSI.has(c.stato) || c.id === ordine?.commessa_id
+  )
+
   const categoriaOrdine =
     fornitori.find((f) => f.id === ordine?.fornitore_id)?.categoria_calendario ?? null
 
@@ -238,19 +247,14 @@ export default function DialogOrdine({
             {commesse && (
               <div className="space-y-1.5">
                 <Label>Commessa</Label>
-                <Select value={commessaSel} onValueChange={setCommessaSel}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value={MAGAZZINO}>Magazzino (nessuna commessa)</SelectItem>
-                    {commesse.map((c) => (
-                      <SelectItem key={c.id} value={c.id}>
-                        {c.numero_commessa || 'Senza numero'} — {c.cliente_nome}
-                      </SelectItem>
-                    ))}
-                    <SelectSeparator />
-                    <SelectItem value={ALTRO}>✎ Altro nominativo…</SelectItem>
-                  </SelectContent>
-                </Select>
+                <SceltaCommessaOrdine
+                  value={commessaSel}
+                  onChange={setCommessaSel}
+                  commesse={commesseSceglibili}
+                  magazzino={MAGAZZINO}
+                  altro={ALTRO}
+                  onAltro={(testo) => { if (testo && !nominativo.trim()) setNominativo(testo) }}
+                />
                 {commessaSel === ALTRO && (
                   <div className="space-y-1.5 pt-1">
                     <Label htmlFor="ordine-nominativo">Nominativo</Label>

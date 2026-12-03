@@ -168,6 +168,8 @@ export type OrdineCompleto = OrdineFornitore & {
 export type OrdineConCommessa = OrdineCompleto & {
   numero_commessa: string
   cliente_nome: string
+  /** Ordine fuori dalle commesse del cruscotto (magazzino o commessa chiusa): mostrato solo se in ritardo. */
+  fuori_cruscotto?: boolean
 }
 
 /**
@@ -184,6 +186,8 @@ export type CommessaOpzione = {
   id: string
   numero_commessa: string
   cliente_nome: string
+  /** Presente dove serve filtrare (dialog ordine: niente commesse concluse). */
+  stato?: StatoCommessa
 }
 
 /** Card commessa nel cruscotto. */
@@ -267,6 +271,8 @@ export type ConfermaDaFirmare = {
   fornitore_nome: string | null
   numero_commessa: string | null
   cliente_nome: string | null
+  /** Nominativo scritto a mano sull'ordine dal magazzino */
+  riferimento_libero: string | null
   created_at: string
 }
 

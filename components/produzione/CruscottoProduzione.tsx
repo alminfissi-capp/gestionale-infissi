@@ -174,7 +174,9 @@ export default function CruscottoProduzione({ daFare, confermeDaFirmare, caricam
                     {formattaNumeroOrdine(c.numero_ordine)} · {c.fornitore_nome ?? 'fornitore n.d.'}
                   </p>
                   <p className="truncate text-xs text-gray-500 dark:text-gray-400">
-                    {c.numero_commessa ? `${c.numero_commessa} · ${c.cliente_nome ?? ''}` : 'Magazzino'}
+                    {c.numero_commessa
+                      ? `${c.numero_commessa} · ${c.cliente_nome ?? ''}`
+                      : c.riferimento_libero ? `Magazzino · ${c.riferimento_libero}` : 'Magazzino'}
                     {` · caricata il ${formattaDataOra(c.created_at)}`}
                   </p>
                 </div>
@@ -218,7 +220,7 @@ export default function CruscottoProduzione({ daFare, confermeDaFirmare, caricam
                 {daFare.map((o) => (
                   <Link
                     key={o.id}
-                    href={`/produzione/${o.commessa_id}`}
+                    href={o.commessa_id ? `/produzione/${o.commessa_id}` : '/magazzino/ordini'}
                     className="flex items-center gap-2 rounded-md border border-gray-200 dark:border-gray-800 p-2 hover:bg-gray-50 dark:hover:bg-gray-900"
                   >
                     {o.in_ritardo ? (
@@ -228,10 +230,10 @@ export default function CruscottoProduzione({ daFare, confermeDaFirmare, caricam
                     )}
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm font-medium text-gray-900 dark:text-gray-100">
-                        {o.numero_commessa || 'commessa'} — {o.fornitore_nome ?? 'fornitore n.d.'}
+                        {o.numero_commessa || (o.commessa_id ? 'commessa' : 'Magazzino')} — {o.fornitore_nome ?? 'fornitore n.d.'}
                       </p>
                       <p className="truncate text-xs text-gray-500 dark:text-gray-400">
-                        {o.cliente_nome}
+                        {o.cliente_nome || (o.commessa_id ? '' : 'nessun nominativo')}
                         {o.in_ritardo && o.data_consegna_prevista
                           ? ` · in ritardo dal ${o.data_consegna_prevista}`
                           : ' · da ordinare'}

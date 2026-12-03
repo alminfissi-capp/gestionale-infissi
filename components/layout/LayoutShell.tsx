@@ -4,7 +4,7 @@ import { useState, useEffect } from 'react'
 import { usePathname } from 'next/navigation'
 import { Menu, Sparkles } from 'lucide-react'
 import dynamic from 'next/dynamic'
-import Sidebar from './Sidebar'
+import Sidebar, { type AvvisiProduzione } from './Sidebar'
 import { PermissionsProvider } from '@/contexts/PermissionsContext'
 import type { PermessiUtente } from '@/types/permessi'
 import { dimenticaRicercaPreventivi } from '@/lib/ricerca-preventivi-ricordata'
@@ -19,9 +19,10 @@ interface Props {
   denominazione: string | null
   permessi: PermessiUtente
   isAdmin: boolean
+  avvisiProduzione: AvvisiProduzione | null
 }
 
-export default function LayoutShell({ children, logoUrl, denominazione, permessi, isAdmin }: Props) {
+export default function LayoutShell({ children, logoUrl, denominazione, permessi, isAdmin, avvisiProduzione }: Props) {
   const pathname = usePathname()
   const [collapsed, setCollapsed] = useState(false)
   const [mobileOpen, setMobileOpen] = useState(false)
@@ -72,6 +73,7 @@ export default function LayoutShell({ children, logoUrl, denominazione, permessi
             denominazione={denominazione}
             permessi={permessi}
             isAdmin={isAdmin}
+            avvisiProduzione={avvisiProduzione}
             collapsed={collapsed}
             onToggleCollapse={() => setCollapsed((c) => !c)}
             mobileOpen={mobileOpen}

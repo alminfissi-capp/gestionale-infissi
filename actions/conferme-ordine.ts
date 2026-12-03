@@ -27,7 +27,7 @@ export async function getConfermeDaFirmare(): Promise<ConfermaDaFirmare[]> {
 
   const { data: ordini } = await supabase
     .from('ordini_fornitore')
-    .select('id, numero_ordine, commessa_id, fornitore_id, stato')
+    .select('id, numero_ordine, commessa_id, fornitore_id, stato, riferimento_libero')
     .eq('organization_id', orgId)
     .in('id', [...new Set(conferme.map((c) => c.ordine_id))])
   const ordiniValidi = (ordini ?? []).filter((o) => o.stato !== 'annullato')
@@ -58,6 +58,7 @@ export async function getConfermeDaFirmare(): Promise<ConfermaDaFirmare[]> {
       fornitore_nome: o.fornitore_id ? nomeFornitore.get(o.fornitore_id) ?? null : null,
       numero_commessa: commessa?.numero_commessa ?? null,
       cliente_nome: commessa?.cliente_nome ?? null,
+      riferimento_libero: (o.riferimento_libero as string | null) ?? null,
       created_at: c.created_at,
     }]
   })
