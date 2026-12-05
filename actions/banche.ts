@@ -39,6 +39,7 @@ export async function createLineaCredito(input: LineaCreditoInput): Promise<{ id
       nome: input.nome.trim(),
       tipo: input.tipo,
       accordato: input.accordato,
+      iban: input.iban?.replace(/\s+/g, '').toUpperCase() || null,
       organization_id: orgId,
     })
     .select('id')
@@ -57,6 +58,7 @@ export async function updateLineaCredito(id: string, input: LineaCreditoInput): 
       nome: input.nome.trim(),
       tipo: input.tipo,
       accordato: input.accordato,
+      ...(input.iban !== undefined ? { iban: input.iban?.replace(/\s+/g, '').toUpperCase() || null } : {}),
       updated_at: new Date().toISOString(),
     })
     .eq('id', id)

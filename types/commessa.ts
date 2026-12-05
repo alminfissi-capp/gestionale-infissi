@@ -319,6 +319,8 @@ export type LineaCredito = {
   nome: string
   tipo: TipoLineaCredito
   accordato: number
+  /** IBAN su cui il cliente paga le fatture anticipate: compare nei promemoria. */
+  iban: string | null
   ordine: number
   created_at: string
   updated_at: string
@@ -328,6 +330,8 @@ export type LineaCreditoInput = {
   nome: string
   tipo: TipoLineaCredito
   accordato: number
+  /** Assente = non toccare quello salvato */
+  iban?: string | null
 }
 
 export type AnticipoFattura = {
@@ -352,6 +356,8 @@ export type AnticipoFattura = {
   rimborsato_at: string | null
   // PDF della distinta della banca su Storage (commesse-docs). Resta anche da rimborsato.
   distinta_path: string | null
+  /** Promemoria automatici al cliente a 15, 10 e 5 giorni dalla scadenza. */
+  promemoria_attivi: boolean
   created_at: string
   updated_at: string
 }

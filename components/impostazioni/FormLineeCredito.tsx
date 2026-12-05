@@ -18,10 +18,11 @@ interface Props {
   conteggioAnticipi: Record<string, number> // linea_id → quanti anticipi aperti o chiusi
 }
 
-type Riga = LineaCredito & { nomeSalvato: string; tipoSalvato: TipoLineaCredito; accordatoSalvato: number }
+type Riga = LineaCredito & { nomeSalvato: string; tipoSalvato: TipoLineaCredito; accordatoSalvato: number; ibanSalvato: string }
 const toRow = (l: LineaCredito): Riga => ({
-  ...l, nomeSalvato: l.nome, tipoSalvato: l.tipo, accordatoSalvato: l.accordato,
+  ...l, iban: l.iban ?? '', nomeSalvato: l.nome, tipoSalvato: l.tipo, accordatoSalvato: l.accordato, ibanSalvato: l.iban ?? '',
 })
+const normIban = (s: string | null | undefined) => (s ?? '').replace(/\s+/g, '').toUpperCase()
 
 const parseImporto = (s: string) => {
   const v = parseFloat((s ?? '').replace(',', '.'))
@@ -54,12 +55,13 @@ export default function FormLineeCredito({ initialLinee, conteggioAnticipi }: Pr
     }
     const tipo = override?.tipo ?? l.tipo
     const accordato = parsePlafond(importiStr[id] ?? '')
-    if (l.nome.trim() === l.nomeSalvato && tipo === l.tipoSalvato && accordato === l.accordatoSalvato) return
+    const iban = normIban(l.iban)
+    if (l.nome.trim() === l.nomeSalvato && tipo === l.tipoSalvato && accordato === l.accordatoSalvato && iban === l.ibanSalvato) return
     if (!l.nome.trim()) { toast.error('Il nome della linea è obbligatorio'); return }
     try {
-      await updateLineaCredito(id, { nome: l.nome, tipo, accordato })
+      await updateLineaCredito(id, { nome: l.nome, tipo, accordato, iban })
       setLinee((cur) => cur.map((x) => (x.id === id
-        ? { ...x, tipo, accordato, nomeSalvato: x.nome.trim(), tipoSalvato: tipo, accordatoSalvato: accordato }
+        ? { ...x, tipo, accordato, iban, nomeSalvato: x.nome.trim(), tipoSalvato: tipo, accordatoSalvato: accordato, ibanSalvato: iban }
         : x)))
     } catch {
       toast.error('Errore nel salvataggio')
@@ -90,7 +92,7 @@ export default function FormLineeCredito({ initialLinee, conteggioAnticipi }: Pr
       const accordato = parsePlafond(nuovoAccordato)
       const { id } = await createLineaCredito({ nome: nuovoNome, tipo: nuovoTipo, accordato })
       const nuova: LineaCredito = {
-        id, organization_id: '', nome: nuovoNome.trim(), tipo: nuovoTipo, accordato,
+        id, organization_id: '', nome: nuovoNome.trim(), tipo: nuovoTipo, accordato, iban: null,
         ordine: 0, created_at: '', updated_at: '',
       }
       setLinee((cur) => [...cur, toRow(nuova)])
@@ -118,6 +120,7 @@ export default function FormLineeCredito({ initialLinee, conteggioAnticipi }: Pr
           <span className="flex-1">Linea</span>
           <span className="w-44 shrink-0">Tipo</span>
           <span className="w-36 shrink-0 text-right">Plafond</span>
+          <span className="w-64 shrink-0">IBAN per i clienti</span>
           <span className="w-9 shrink-0" />
           <span className="w-9 shrink-0" />
         </div>
@@ -127,7 +130,8 @@ export default function FormLineeCredito({ initialLinee, conteggioAnticipi }: Pr
         const dirty =
           l.nome.trim() !== l.nomeSalvato ||
           l.tipo !== l.tipoSalvato ||
-          parsePlafond(importiStr[l.id] ?? '') !== l.accordatoSalvato
+          parsePlafond(importiStr[l.id] ?? '') !== l.accordatoSalvato ||
+          normIban(l.iban) !== l.ibanSalvato
         return (
           <div key={l.id} className="flex items-center gap-2">
             <Input
@@ -172,6 +176,16 @@ export default function FormLineeCredito({ initialLinee, conteggioAnticipi }: Pr
               />
               <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-sm text-gray-400 pointer-events-none">€</span>
             </div>
+            <Input
+              value={l.iban ?? ''}
+              placeholder="IT00 X000 0000 0000 0000 0000 000"
+              aria-label="IBAN su cui pagano i clienti"
+              title="Compare nei promemoria di pagamento ai clienti delle fatture anticipate"
+              onChange={(e) => setLinee((cur) => cur.map((x) => (x.id === l.id ? { ...x, iban: e.target.value } : x)))}
+              onBlur={() => handleSalva(l.id)}
+              onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }}
+              className="w-64 shrink-0 font-mono text-xs"
+            />
             {dirty && (
               <Button
                 variant="ghost"
