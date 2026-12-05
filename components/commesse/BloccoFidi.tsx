@@ -198,12 +198,12 @@ export default function BloccoFidi({ linee, anticipi, commesse, oggi }: Props) {
                       {pulsanteDistinta(originale)}
                       <Button
                         variant="ghost" size="icon"
-                        className={`h-7 w-7 shrink-0 ${originale.promemoria_attivi ? 'text-teal-600 hover:text-teal-700' : 'text-gray-400 hover:text-gray-700'}`}
+                        className={`h-7 w-7 shrink-0 ${originale.promemoria_attivi ? 'bg-yellow-100 text-yellow-600 hover:bg-yellow-200 hover:text-yellow-700' : 'text-gray-400 hover:text-gray-700'}`}
                         title={originale.promemoria_attivi ? 'Promemoria automatici attivi' : 'Promemoria di pagamento al cliente'}
                         aria-label="Promemoria al cliente"
                         onClick={() => setPromemoriaDi(originale.id)}
                       >
-                        {originale.promemoria_attivi ? <BellRing className="h-3.5 w-3.5" /> : <Bell className="h-3.5 w-3.5" />}
+                        {originale.promemoria_attivi ? <BellRing className="h-3.5 w-3.5 fill-yellow-400" /> : <Bell className="h-3.5 w-3.5" />}
                       </Button>
                       <Button variant="ghost" size="icon" className="h-7 w-7 text-gray-400 hover:text-gray-700 shrink-0" disabled={inCorso} title="Modifica" aria-label="Modifica anticipo" onClick={() => apri(originale)}>
                         <Pencil className="h-3.5 w-3.5" />
