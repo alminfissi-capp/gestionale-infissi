@@ -3,7 +3,7 @@
 import { useState, useRef, useEffect, Fragment } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
-import { ArrowLeft, Plus, Pencil, Trash2, AlertTriangle, Eye, Mail, Factory, Calculator, QrCode } from 'lucide-react'
+import { ArrowLeft, Plus, Pencil, Trash2, AlertTriangle, Eye, Mail, Factory, Calculator, QrCode, Share2 } from 'lucide-react'
 import { pdf } from '@react-pdf/renderer'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -28,6 +28,7 @@ import { formatEuro } from '@/lib/pricing'
 import {
   formattaNumeroOrdine, nomeFilePdfOrdine, puoInviareOrdine, MOTIVO_INVIO_BLOCCATO,
 } from '@/lib/produzione'
+import { condividiPdf } from '@/lib/condividi-pdf'
 import { deleteOrdine, setStatoOrdine } from '@/actions/produzione'
 import { updateStatoCommessa } from '@/actions/commesse'
 import { salvaPdfOrdine, aggiornaPdfDocumentoOrdine } from '@/actions/produzione-pdf'
@@ -234,6 +235,21 @@ export default function ProduzioneCommessa({
     if (error) console.warn('[ProduzioneCommessa] ricevuta non archiviata:', error)
   }
 
+  /** PDF pulito (senza footer di invio) da mandare a un dipendente su WhatsApp. */
+  const condividiOrdine = async (o: OrdineCompleto) => {
+    const attesa = toast.loading('Preparazione PDF…')
+    try {
+      const allegati = await scaricaAllegati(o.id)
+      const bytes = await renderizzaPdf(o, undefined, allegati, true)
+      toast.dismiss(attesa)
+      const testo = `Ordine ${formattaNumeroOrdine(o.numero_ordine)} · ${o.fornitore_nome ?? 'fornitore n.d.'} · ${`${commessa.numero_commessa} — ${commessa.cliente_nome}`}`
+      await condividiPdf(bytes, nomeFilePdfOrdine(o.numero_ordine, o.fornitore_nome, o.id), testo)
+    } catch (e) {
+      toast.dismiss(attesa)
+      toast.error(e instanceof Error ? e.message : 'Errore nella preparazione del PDF')
+    }
+  }
+
   const generaPdf = async (o: OrdineCompleto) => {
     const attesa = toast.loading('Generazione PDF in corso...')
     try {
@@ -398,6 +414,11 @@ export default function ProduzioneCommessa({
                       <Button variant="ghost" size="sm" className="h-8 w-8 p-0"
                         onClick={() => generaPdf(o)} aria-label="Visualizza PDF">
                         <Eye className="h-4 w-4" />
+                      </Button>
+                      <Button variant="ghost" size="sm" className="h-8 w-8 p-0 text-green-600"
+                        onClick={() => condividiOrdine(o)} aria-label="Condividi PDF"
+                        title="Condividi il PDF (WhatsApp)">
+                        <Share2 className="h-4 w-4" />
                       </Button>
                       {o.fornitore_id ? (
                         // Il title sta sullo span: un pulsante disabilitato non mostra il suo.
