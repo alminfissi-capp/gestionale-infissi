@@ -3,7 +3,7 @@
 import { useCallback, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
-import { FileText, Landmark, Pencil, Plus, Trash2 } from 'lucide-react'
+import { Bell, BellRing, FileText, Landmark, Pencil, Plus, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { formatEuro } from '@/lib/pricing'
@@ -11,6 +11,7 @@ import { riepilogoBanche, type AnticipoRow, type InfoCommessa, type LineaCredito
 import { setAnticipoRimborsato, deleteAnticipo } from '@/actions/banche'
 import DialogAnticipo from './DialogAnticipo'
 import VisualizzatoreDistinta from './VisualizzatoreDistinta'
+import DialogPromemoriaAnticipo from './DialogPromemoriaAnticipo'
 import type { AnticipoFattura, LineaCredito, OpzioneCommessa } from '@/types/commessa'
 
 // Un anticipo può coprire più commesse: si elencano tutte, perché il residuo mostrato
@@ -41,6 +42,7 @@ export default function BloccoFidi({ linee, anticipi, commesse, oggi }: Props) {
   const [dialogAperto, setDialogAperto] = useState(false)
   const [inModifica, setInModifica] = useState<AnticipoFattura | null>(null)
   const [pendingId, setPendingId] = useState<string | null>(null)
+  const [promemoriaDi, setPromemoriaDi] = useState<string | null>(null)
 
   const perId = useMemo(() => new Map(anticipi.map((a) => [a.id, a])), [anticipi])
   // Distinta aperta nel visualizzatore: sempre raggiungibile, anche da rimborsato.
@@ -194,6 +196,15 @@ export default function BloccoFidi({ linee, anticipi, commesse, oggi }: Props) {
                         )}
                       </span>
                       {pulsanteDistinta(originale)}
+                      <Button
+                        variant="ghost" size="icon"
+                        className={`h-7 w-7 shrink-0 ${originale.promemoria_attivi ? 'text-teal-600 hover:text-teal-700' : 'text-gray-400 hover:text-gray-700'}`}
+                        title={originale.promemoria_attivi ? 'Promemoria automatici attivi' : 'Promemoria di pagamento al cliente'}
+                        aria-label="Promemoria al cliente"
+                        onClick={() => setPromemoriaDi(originale.id)}
+                      >
+                        {originale.promemoria_attivi ? <BellRing className="h-3.5 w-3.5" /> : <Bell className="h-3.5 w-3.5" />}
+                      </Button>
                       <Button variant="ghost" size="icon" className="h-7 w-7 text-gray-400 hover:text-gray-700 shrink-0" disabled={inCorso} title="Modifica" aria-label="Modifica anticipo" onClick={() => apri(originale)}>
                         <Pencil className="h-3.5 w-3.5" />
                       </Button>
@@ -251,6 +262,8 @@ export default function BloccoFidi({ linee, anticipi, commesse, oggi }: Props) {
           riferimentiEsistenti={anticipi.map((a) => a.descrizione.trim()).filter(Boolean)}
         />
       )}
+
+      <DialogPromemoriaAnticipo anticipoId={promemoriaDi} onClose={() => setPromemoriaDi(null)} />
 
       <VisualizzatoreDistinta
         anticipoId={distintaDi?.id ?? null}
