@@ -17,6 +17,7 @@ export default function DisegnoVoceSvg({ struttura, voce, className }: Props) {
   const d = e?.d ?? null
   const simboli = e?.simboli ?? []
   const pannelli = e?.pannelli ?? []
+  const vuoti = e?.vuoti ?? []
   const idTratteggio = `${idFreccia}-pannello`
 
   if (!d) return <div className={`grid place-items-center text-xs text-muted-foreground ${className ?? ''}`}>Disegno non disponibile</div>
@@ -32,6 +33,10 @@ export default function DisegnoVoceSvg({ struttura, voce, className }: Props) {
         </pattern>
       </defs>
       <rect x={0} y={0} width={d.larghezza} height={d.altezza} fill={VETRO} />
+      {vuoti.map((c, i) => (
+        <rect key={`v${i}`} x={c.x} y={c.y} width={c.w} height={c.h} fill="#ffffff" stroke="#a1a1aa" strokeWidth={1}
+          strokeDasharray="4 4" vectorEffect="non-scaling-stroke" />
+      ))}
       {pannelli.map(c => (
         <rect key={c.codiceNodo} x={c.x} y={c.y} width={c.w} height={c.h} fill={`url(#${idTratteggio})`} />
       ))}

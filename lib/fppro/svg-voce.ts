@@ -1,6 +1,6 @@
 // Disegno della voce come nel rilievo (profili alle misure vere, pannelli, simboli di apertura):
 // gli stessi elementi per il componente del telefono e per l'immagine che va nel preventivo.
-import { campiDisegno, disegnoVoce, type DisegnoVoce } from './disegno-voce'
+import { campiDisegno, disegnoVoce, vuotiDisegno, type DisegnoVoce } from './disegno-voce'
 import { haRibalta } from './rilievo-fp'
 import { simboliApertura, type Simbolo } from './simboli-apertura'
 import type { StrutturaLocale, VoceFpDati } from '@/types/rilievo-fp'
@@ -18,6 +18,8 @@ export interface ElementiDisegno {
   simboli: Simbolo[]
   /** Riempimenti che sono pannelli (della struttura o scelti nella voce) */
   pannelli: { codiceNodo: string; x: number; y: number; w: number; h: number }[]
+  /** Zone vuote (muro ai lati della monovia): bianche, non vetro */
+  vuoti: { x: number; y: number; w: number; h: number }[]
 }
 
 export function elementiDisegno(struttura: StrutturaDisegno, voce: VoceDisegno): ElementiDisegno | null {
@@ -36,7 +38,13 @@ export function elementiDisegno(struttura: StrutturaDisegno, voce: VoceDisegno):
   } catch {
     pannelli = []
   }
-  return { d, simboli, pannelli }
+  let vuoti: ElementiDisegno['vuoti'] = []
+  try {
+    vuoti = vuotiDisegno(struttura.albero, misure)
+  } catch {
+    vuoti = []
+  }
+  return { d, simboli, pannelli, vuoti }
 }
 
 const att = (v: string | number) => String(v).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')
@@ -62,6 +70,7 @@ export function svgVoce(struttura: StrutturaDisegno, voce: VoceDisegno, lato = 8
     '</defs>',
     `<rect x="${vx}" y="${vy}" width="${vw}" height="${vh}" fill="#ffffff"/>`,
     `<rect x="0" y="0" width="${e.d.larghezza}" height="${e.d.altezza}" fill="${VETRO}"/>`,
+    ...e.vuoti.map(c => `<rect x="${c.x}" y="${c.y}" width="${c.w}" height="${c.h}" fill="#ffffff" stroke="#a1a1aa" stroke-width="${px(1)}" stroke-dasharray="${px(4)} ${px(4)}"/>`),
     ...e.pannelli.map(c => `<rect x="${c.x}" y="${c.y}" width="${c.w}" height="${c.h}" fill="url(#p)"/>`),
     ...e.d.profili.map(p => `<polygon points="${att(p)}" fill="#d4d4d8" stroke="#3f3f46" stroke-width="${px(1.5)}"/>`),
     ...e.simboli.map(s => {

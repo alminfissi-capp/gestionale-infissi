@@ -6,7 +6,7 @@ import type { NodoStruttura, PezzoStruttura } from '../strutture-xml'
 import { accessoriVoce, type OpzioniAccessori, type QuantitaAccessorio, type RegoleAccessori } from './accessori'
 import { ottimizzaBarre } from './barre'
 import { fissaggiStruttura } from './fissaggi'
-import { larghezzeDaPoligoni, pezziECampi, type CampoCalcolo, type Larghezze } from './geometria'
+import { larghezzeDaPoligoni, latiTelaio, pezziECampi, type CampoCalcolo, type Larghezze } from './geometria'
 import { applicaAccostamenti, sceltaAccostamenti, type VarianteAccostamenti } from './accostamenti'
 
 /** La struttura ha ante o riempimenti, cioe' qualcosa che gli accostamenti cambierebbero */
@@ -120,8 +120,6 @@ export interface InputVoce {
   mano?: 'sx' | 'dx' | null
 }
 
-const LATI = ['sinistra', 'alto', 'destra', 'basso'] as const
-
 /** Albero della voce con telai e anta scelti in cantiere: quello che il calcolo usa davvero. */
 export function alberoDellaVoce(input: Pick<InputVoce, 'albero' | 'telai' | 'anta'>): NodoStruttura[] {
   return conAntaScelta(conTelaiScelti(input.albero, input.telai), input.anta)
@@ -133,9 +131,11 @@ function conTelaiScelti(albero: NodoStruttura[], telai: InputVoce['telai']): Nod
   return albero.map(n => {
     if (n.tipo !== 8600) return { ...n, figli: conTelaiScelti(n.figli, telai) }
     let lato = 0
+    const lati = latiTelaio(n, n.pezzi.filter(p => p.tipo === 8050))
     const pezzi = n.pezzi.map(p => {
       if (p.tipo !== 8050) return p
-      const codice = telai[LATI[lato++]]
+      const l = lati[lato++]
+      const codice = l ? telai[l] : undefined
       if (!codice) return p
       const cartella = p.dxf.slice(0, Math.max(p.dxf.lastIndexOf('\\'), p.dxf.lastIndexOf('/')) + 1)
       return { ...p, dxf: `${cartella}${codice}.DXF` }

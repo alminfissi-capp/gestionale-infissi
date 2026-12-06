@@ -2,8 +2,7 @@
 import type { Lato, RifFp, VoceFpDati } from '@/types/rilievo-fp'
 import { aperturaAnta, type AccessorioStruttura, type NodoStruttura } from './strutture-xml'
 import { chiaveAccessorio } from './calcolo/accessori'
-
-const LATI_TELAIO: Lato[] = ['sinistra', 'alto', 'destra', 'basso']
+import { latiTelaio, versoDivisione } from './calcolo/geometria'
 
 const tutti = (nodi: NodoStruttura[]): NodoStruttura[] => nodi.flatMap(n => [n, ...tutti(n.figli)])
 const nomeDxf = (dxf: string) => dxf.slice(dxf.lastIndexOf('\\') + 1).replace(/\.dxf$/i, '')
@@ -25,6 +24,11 @@ export function divisioniStruttura(albero: NodoStruttura[]): Divisione[] {
       out.push({ codice: String(n.codice), tipo: 'traverso', nominale: n.y, etichetta: `Traverso ${++traversi}` })
     } else if (n.tipo === 8060 && n.x !== null) {
       out.push({ codice: String(n.codice), tipo: 'montante', nominale: n.x, etichetta: `Montante ${++montanti}` })
+    } else if (n.tipo === 8010) {
+      // Divisione senza profilo (monovia: dove finisce il muro e iniziano le ante): stessa quota del calcolo.
+      const verso = versoDivisione(n)
+      if (verso === 'v') out.push({ codice: String(n.codice), tipo: 'montante', nominale: n.x!, etichetta: `Divisione ${++montanti}` })
+      if (verso === 'h') out.push({ codice: String(n.codice), tipo: 'traverso', nominale: n.y!, etichetta: `Divisione ${++traversi}` })
     }
   }
   return out
@@ -119,12 +123,13 @@ export function haAnteBattenti(albero: NodoStruttura[]): boolean {
   return tutti(albero).some(n => n.tipo === 8610 && aperturaAnta(n) === 'battente')
 }
 
-/** Profili del telaio esterno, nell'ordine in cui FP PRO li salva: sinistra, alto, destra, basso. */
+/** Profili del telaio esterno per lato: lati da FP_IRD, altrimenti nell'ordine di FP PRO (sinistra, alto, destra, basso). */
 export function telaiStruttura(albero: NodoStruttura[]): Partial<Record<Lato, string>> {
   const telaio = tutti(albero).find(n => n.tipo === 8600)
   const pezzi = telaio?.pezzi.filter(p => p.tipo === 8050) ?? []
   const out: Partial<Record<Lato, string>> = {}
-  pezzi.slice(0, 4).forEach((p, i) => { out[LATI_TELAIO[i]] = nomeDxf(p.dxf) })
+  const lati = telaio ? latiTelaio(telaio, pezzi) : []
+  pezzi.slice(0, 4).forEach((p, i) => { if (lati[i]) out[lati[i]] = nomeDxf(p.dxf) })
   return out
 }
 

@@ -100,6 +100,25 @@ export function disegnoVoce(
   return { viewBox: `${-margine} ${-margine} ${L + 2 * margine} ${H + 2 * margine}`, larghezza: L, altezza: H, profili }
 }
 
+/**
+ * Zone vuote della struttura (nodi di FP PRO con tipo 0: il muro ai lati di una monovia, dove
+ * scorrono le ante). Nel disegno restano bianche: prima si coloravano come vetro.
+ */
+export function vuotiDisegno(
+  albero: NodoStruttura[],
+  misure: { L: number; H: number; L0: number; H0: number; quote: Record<string, number> },
+): { x: number; y: number; w: number; h: number }[] {
+  const codici: number[] = []
+  const cerca = (nodi: NodoStruttura[]) => nodi.forEach(n => { if (n.tipo === 0) codici.push(n.codice); cerca(n.figli) })
+  cerca(albero)
+  if (codici.length === 0) return []
+  const { zone } = pezziECampi(albero, misure, LARGHEZZE_PREDEFINITE)
+  return codici.flatMap(c => {
+    const z = zone[c]?.zona
+    return z ? [{ x: tondo(z.x0), y: tondo(misure.H - z.y1), w: tondo(z.x1 - z.x0), h: tondo(z.y1 - z.y0) }] : []
+  })
+}
+
 export interface CampoDisegno {
   codiceNodo: string
   /** Tipo effettivo: pannello scelto nella voce > vetro scelto > struttura */
