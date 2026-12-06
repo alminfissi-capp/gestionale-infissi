@@ -157,6 +157,12 @@ export interface NodoStruttura {
   macro: Record<string, string> | null
   ante: Record<string, string>[]
   ird: string[]
+  /**
+   * Lati occupati dal nodo (sinistra, alto, destra, basso): FP_IRD Thickness > 0. Telai, guide e
+   * compensatori di un solo lato (monovia, TOPSLIDE: soglia in basso, telaio in alto). Assente nelle
+   * strutture lette prima di VERSIONE_LETTURA 13.
+   */
+  lati?: boolean[]
   pezzi: PezzoStruttura[]
   accessori: AccessorioStruttura[]
   kit: KitStruttura[]
@@ -315,6 +321,7 @@ function nodo(n: Ogg): NodoStruttura {
     macro: macro ? attributi(macro) : null,
     ante: macro ? lista(macro.FP_MACRO_SASH).map(attributi) : [],
     ird: lista(n.FP_IRD).map(i => testo(i.FileName) ?? ''),
+    ...(lista(n.FP_IRD).length === 4 ? { lati: lista(n.FP_IRD).map(i => (num(i.Thickness) ?? 0) > 0) } : {}),
     pezzi: lista(n.FP_PIECE).map(p => {
       const dxf = testo(p.DXF) ?? ''
       const sx = giunto(p, 'LEFTUPPER', 'SX')

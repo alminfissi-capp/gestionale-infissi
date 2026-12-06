@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { commessaFp } from '../__fixtures__/commesse'
-import { LARGHEZZE_PREDEFINITE, larghezzeAnte, larghezzeDaPoligoni, pezziECampi } from './geometria'
+import { LARGHEZZE_PREDEFINITE, larghezzeAnte, larghezzeDaPoligoni, pezziECampi, versoDivisione } from './geometria'
 import type { NodoStruttura } from '../strutture-xml'
 import { codiceDaDxf } from './voce'
 
@@ -181,5 +181,72 @@ describe('nodo riempimento con fermavetri e vetro insieme (TOPSLIDE)', () => {
   })
   it('fermavetri: due alti quanto la zona e due larghi', () => {
     expect(r.pezzi.map(p => p.lunghezza)).toEqual([2185, 2040, 2185, 2040])
+  })
+})
+
+describe('porta scorrevole monovia (SL 106 UP, 02-PORTA SCORR 2A MONOV, 2180 x 2650)', () => {
+  const nodo = (n: Partial<NodoStruttura>): NodoStruttura => ({
+    tipo: 0, codice: 0, elementi: 1, x: null, y: null, prm: [], macro: null, ante: [], ird: [], pezzi: [], accessori: [], kit: [], figli: [], ...n,
+  })
+  const pezzo = (tipo: number, dxf: string, indice = 0) => ({ tipo, dxf, serie: 'AL_SLIDE', indice })
+  const anta = Array.from({ length: 8 }, (_, i) => pezzo(8100, 'AL_SLIDE/TT1611.DXF', i < 4 ? 0 : 1))
+  // Come FP PRO: coprivite e guida in alto, soglia (telaio di un lato) in basso, telaio in alto,
+  // poi due divisioni senza profilo (8010) a 545 e 1635 con un jolly a ogni lato e le ante al centro.
+  const albero = [nodo({
+    tipo: 8190, codice: 1, lati: [false, true, false, false], pezzi: [pezzo(8190, 'AL_SLIDE/SL20820.DXF')],
+    figli: [nodo({
+      tipo: 8600, codice: 15, lati: [false, false, false, true], pezzi: [pezzo(8050, 'AL_SLIDE/SL20807A.DXF')],
+      figli: [nodo({
+        tipo: 8280, codice: 16, lati: [false, true, false, false], pezzi: [pezzo(8280, 'AL_SLIDE/SL20817.DXF')],
+        figli: [nodo({
+          tipo: 8600, codice: 17, lati: [false, true, false, false], pezzi: [pezzo(8050, 'AL_SLIDE/TT8025A.DXF')],
+          figli: [nodo({
+            tipo: 8010, codice: 18, x: 545, y: 2378, pezzi: [pezzo(8010, '')],
+            figli: [
+              nodo({ tipo: 8782, codice: 19, x: 312, y: 2305, lati: [false, false, true, false], pezzi: [pezzo(8782, 'AL_SLIDE/SL20814B.DXF')] }),
+              nodo({
+                tipo: 8010, codice: 20, x: 1635, y: 2469, pezzi: [pezzo(8010, '')],
+                figli: [
+                  nodo({
+                    tipo: 8620, codice: 21, x: 877, y: 1364, elementi: 2, macro: { SliderNumBinary: '1' }, pezzi: anta,
+                    figli: [nodo({ tipo: 8510, codice: 23, pezzi: [pezzo(8510, 'GLASSES/V.DXF')] }), nodo({ tipo: 8510, codice: 24, pezzi: [pezzo(8510, 'GLASSES/V.DXF')] })],
+                  }),
+                  nodo({ tipo: 8782, codice: 22, x: 1787, y: 2045, lati: [true, false, false, false], pezzi: [pezzo(8782, 'AL_SLIDE/SL20814B.DXF')] }),
+                ],
+              }),
+            ],
+          })],
+        })],
+      })],
+    })],
+  })]
+  const viste: Record<string, number> = { SL20820: 47.8, SL20807A: 11.9, SL20817: 52.6, TT8025A: 46.69, SL20814B: 12, TT1611: 78 }
+  const r = pezziECampi(albero, { L: 2180, H: 2650, L0: 2180, H0: 2650, quote: {} }, LARGHEZZE_PREDEFINITE,
+    dxf => (viste[codiceDaDxf(dxf)] !== undefined ? { vista: viste[codiceDaDxf(dxf)], aletta: 0 } as never : null))
+
+  it('telai e guide di un lato solo: orizzontali, lunghi quanto la porta (prima finivano a sinistra, 2650)', () => {
+    expect(r.pezzi.filter(p => [8190, 8280, 8050].includes(p.tipo)).map(p => p.lunghezza)).toEqual([2180, 2180, 2180, 2180])
+  })
+  it('le divisioni 8010 chiudono le ante fra 545 e 1635, senza sormonto su un binario', () => {
+    expect(r.ante.map(a => [a.zona.x0, a.zona.x1])).toEqual([[545, 1090], [1090, 1635]])
+  })
+  it('jolly verticali, alti quanto la zona; vetri dentro le ante (prima 972 x 2536)', () => {
+    for (const p of r.pezzi.filter(p => p.tipo === 8782)) expect(p.lunghezza).toBeGreaterThan(2400)
+    expect(r.campi).toHaveLength(2)
+    for (const c of r.campi) expect(c.l).toBeLessThan(450)
+  })
+})
+
+describe('versoDivisione', () => {
+  const n = (x: number | null, y: number | null, figli: [number | null, number | null][]) =>
+    ({ x, y, figli: figli.map(([fx, fy]) => ({ x: fx, y: fy }) as NodoStruttura) })
+  it('verticale se i figli stanno a destra e a sinistra della x', () => {
+    expect(versoDivisione(n(545, 2378, [[312, 2305], [1635, 2469]]))).toBe('v')
+  })
+  it('orizzontale se stanno sopra e sotto della y', () => {
+    expect(versoDivisione(n(null, 1000, [[null, 500], [null, 1500]]))).toBe('h')
+  })
+  it('null se non si capisce', () => {
+    expect(versoDivisione(n(500, 500, [[600, 600]]))).toBeNull()
   })
 })

@@ -32,12 +32,14 @@ export function simboliApertura(
   for (const gruppo of perNodo.values()) {
     const k = gruppo.length
     if (gruppo[0].tipo === 8620) {
-      // Scorrevole: freccia a meta' altezza verso il centro della finestra.
+      // Scorrevole: freccia a meta' altezza verso il centro della finestra; su un binario solo
+      // (monovia, piu' ante) verso i lati, come nel disegno di FP PRO.
       const centro = (gruppo[0].zona.x0 + gruppo[k - 1].zona.x1) / 2
+      const versoFuori = k > 1 && gruppo[0].unBinario ? -1 : 1
       for (const a of gruppo) {
         const mezzo = (a.zona.x0 + a.zona.x1) / 2
         const lungo = (a.zona.x1 - a.zona.x0) * 0.3
-        const verso = mezzo <= centro ? 1 : -1
+        const verso = (mezzo <= centro ? 1 : -1) * versoFuori
         const ym = y((a.zona.y0 + a.zona.y1) / 2)
         out.push({ tipo: 'scorrimento', x1: tondo(mezzo - verso * lungo / 2), y1: ym, x2: tondo(mezzo + verso * lungo / 2), y2: ym })
       }

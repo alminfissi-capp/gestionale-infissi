@@ -44,6 +44,39 @@ const alt = (z: Zona) => z.y1 - z.y0
 /** Riporti centrali e simili: corrono per tutta l'altezza della zona delle ante */
 const RIPORTI = new Set([8150, 8210, 8240, 8250])
 
+const LATI = ['sinistra', 'alto', 'destra', 'basso'] as const
+type Lato = (typeof LATI)[number]
+
+/** Lato di ogni pezzo di telaio (8050) del nodo: da FP_IRD se c'e', altrimenti nell'ordine di FP PRO. */
+export function latiTelaio(n: Pick<NodoStruttura, 'lati'>, telai: unknown[]): Lato[] {
+  return latiDeiPezzi(n, telai.slice(0, 4)) ?? LATI.slice(0, Math.min(4, telai.length))
+}
+const verticale = (l: Lato) => l === 'sinistra' || l === 'destra'
+
+/**
+ * Lato di ciascun pezzo da FP_IRD (lati occupati del nodo): un pezzo per lato segnato, in ordine.
+ * Telai e guide di un solo lato (monovia: soglia in basso, telaio in alto) altrimenti finivano tutti
+ * a sinistra. Null se la struttura non ha i lati (letta prima) o i pezzi non tornano coi lati.
+ */
+export function latiDeiPezzi(n: Pick<NodoStruttura, 'lati'>, pezzi: unknown[]): Lato[] | null {
+  if (!n.lati || pezzi.length === 0) return null
+  const segnati = LATI.filter((_, i) => n.lati![i])
+  return segnati.length === pezzi.length ? segnati : null
+}
+
+/**
+ * Divisione senza profilo (nodo 8010, "divisione virtuale" di FP PRO): taglia la zona come un
+ * montante o un traverso ma non ha larghezza. Il verso si legge dai figli: stanno ai due lati
+ * dell'asse (x o y). Null se non si capisce: allora la zona passa intera, come prima.
+ */
+export function versoDivisione(n: Pick<NodoStruttura, 'x' | 'y' | 'figli'>): 'v' | 'h' | null {
+  const aiDueLati = (asse: number | null, pos: (f: NodoStruttura) => number | null) =>
+    asse !== null && n.figli.some(f => (pos(f) ?? asse) < asse) && n.figli.some(f => (pos(f) ?? asse) > asse)
+  if (aiDueLati(n.x, f => f.x)) return 'v'
+  if (aiDueLati(n.y, f => f.y)) return 'h'
+  return null
+}
+
 /**
  * Larghezze delle ante: quelle con SashDim > 0 sono fisse (come in FP PRO), le altre si
  * dividono in parti uguali quello che resta. Se le fisse non ci stanno, tutte uguali.
@@ -83,6 +116,8 @@ export interface AntaGeometria {
   principale: number
   /** Cerniere di lato (battente) o orizzontali (vasistas in basso, a sporgere in alto) */
   apertura: AperturaAnta
+  /** Scorrevole su un binario solo (monovia): le ante si aprono verso i lati */
+  unBinario?: boolean
   zona: { x0: number; x1: number; y0: number; y1: number }
 }
 
@@ -130,9 +165,10 @@ export function pezziECampi(
     if (n.tipo === 8600) {
       // Pezzi del telaio nell'ordine sinistra, alto, destra, basso (un telaio a 3 lati non ha il basso).
       const telai = profili.filter(p => p.tipo === 8050)
-      const lati = ['sinistra', 'alto', 'destra', 'basso'] as const
-      const lato = (nome: (typeof lati)[number]) => telai[lati.indexOf(nome)]
-      const spessore = (nome: (typeof lati)[number]) => (lato(nome) ? vista(lato(nome), larghezze.telaio) : 0)
+      // Lati da FP_IRD se ci sono (telaio di un lato solo: soglia monovia in basso), altrimenti in ordine.
+      const latiTelai = latiTelaio(n, telai)
+      const lato = (nome: Lato) => telai[latiTelai.indexOf(nome)]
+      const spessore = (nome: Lato) => (lato(nome) ? vista(lato(nome), larghezze.telaio) : 0)
       // Giunto dritto (FP PRO tipo 2) contro un altro pezzo di questo telaio: il pezzo sta fra i due
       // e si accorcia della loro vista (monoblocco ES40, 117-26G: traversi ES4311 2320 - 2 x 70,5 = 2179).
       // Contro un pezzo fuori dal telaio (il cassonetto) no: la zona e' gia' ridotta.
@@ -140,11 +176,11 @@ export function pezziECampi(
       const dritto = (g: GiuntoPezzo | null | undefined, proprio: string) =>
         g?.tipo === 2 && (g.profili ?? []).some(c => c !== proprio && codiciTelaio.has(c))
       telai.slice(0, 4).forEach((p, i) => {
-        const verticale = lati[i] === 'sinistra' || lati[i] === 'destra'
-        const [primo, secondo] = verticale ? (['alto', 'basso'] as const) : (['sinistra', 'destra'] as const)
+        const vert = verticale(latiTelai[i])
+        const [primo, secondo] = vert ? (['alto', 'basso'] as const) : (['sinistra', 'destra'] as const)
         const sx = dritto(p.giunti?.sx, codiceDxf(p.dxf))
         const dx = dritto(p.giunti?.dx, codiceDxf(p.dxf))
-        const base = verticale ? alt(z) : larg(z)
+        const base = vert ? alt(z) : larg(z)
         // L'aletta dei telai a Z sporge oltre la misura esterna: il taglio a 45 e' piu' lungo (TT8002: 2350 + 2 x 22).
         // Solo alle estremita' a 45: dritte o libere (montante del monoblocco sotto il cassonetto) no.
         // Strutture lette prima delle giunzioni: aletta su entrambe, come prima.
@@ -162,13 +198,15 @@ export function pezziECampi(
       return
     }
 
-    if ((n.tipo === 8070 && n.y !== null) || (n.tipo === 8060 && n.x !== null)) {
-      // Traverso (8070) o montante (8060): divide la zona in due all'asse.
-      const traverso = n.tipo === 8070
+    const verso = n.tipo === 8070 && n.y !== null ? 'h' : n.tipo === 8060 && n.x !== null ? 'v' : n.tipo === 8010 ? versoDivisione(n) : null
+    if (verso) {
+      // Traverso (8070), montante (8060) o divisione senza profilo (8010): divide la zona in due all'asse.
+      const traverso = verso === 'h'
       const nominale = traverso ? n.y! : n.x!
       const asse = misure.quote[String(n.codice)] ?? nominale * (traverso ? scalaY : scalaX)
-      profili.forEach(p => aggiungi(p.dxf, p.tipo, traverso ? larg(z) : alt(z)))
-      const mezza = vista(profili[0], larghezze.divisione) / 2
+      const conProfilo = profili.filter(p => p.dxf)
+      conProfilo.forEach(p => aggiungi(p.dxf, p.tipo, traverso ? larg(z) : alt(z)))
+      const mezza = conProfilo.length > 0 ? vista(conProfilo[0], larghezze.divisione) / 2 : 0
       for (const f of n.figli) {
         const pos = traverso ? f.y : f.x
         const primaParte = pos !== null && pos < nominale
@@ -183,8 +221,10 @@ export function pezziECampi(
     if (n.tipo === 8610 || n.tipo === 8620) {
       // Battente o scorrevole con n ante uguali affiancate.
       const k = Math.max(1, n.elementi)
-      // Le ante scorrevoli si sovrappongono: insieme sono piu' larghe della luce.
-      const sormonto = n.tipo === 8620 ? larghezze.sormonto : 0
+      // Le ante scorrevoli si sovrappongono: insieme sono piu' larghe della luce. Su un binario solo
+      // (monovia, SliderNumBinary 1) no: si aprono ai due lati e si toccano al centro.
+      const unBinario = n.macro?.SliderNumBinary === '1'
+      const sormonto = n.tipo === 8620 && !unBinario ? larghezze.sormonto : 0
       const incasso = n.tipo === 8620 ? larghezze.incassoScorrevole / 2 : 0
       const ante: Zona[] = []
       const acc = n.accostamento?.ante
@@ -204,7 +244,10 @@ export function pezziECampi(
       }
       const principale = Number(n.macro?.MainSashIndex ?? 0)
       const apertura = n.tipo === 8610 ? aperturaAnta(n) : 'battente'
-      ante.forEach((zona, indice) => anteTrovate.push({ nodo: n.codice, tipo: n.tipo, indice, ante: k, principale: Number.isFinite(principale) ? principale : 0, apertura, zona }))
+      ante.forEach((zona, indice) => anteTrovate.push({
+        nodo: n.codice, tipo: n.tipo, indice, ante: k, principale: Number.isFinite(principale) ? principale : 0, apertura, zona,
+        ...(n.tipo === 8620 && unBinario ? { unBinario: true } : {}),
+      }))
       for (let i = 0; i < k; i++) {
         profili.filter(p => !RIPORTI.has(p.tipo) && p.indice === i)
           .forEach((p, j) => aggiungi(p.dxf, p.tipo, j % 2 === 0 ? alt(ante[i]) : larg(ante[i])))
@@ -251,6 +294,25 @@ export function pezziECampi(
       profili.forEach(p => aggiungi(p.dxf, p.tipo, larg(z)))
       const cassonetto = profili.length > 0 ? vista(profili[0], 0) : 0
       n.figli.forEach(f => visita(f, { ...z, y1: Math.max(z.y0, z.y1 - cassonetto) }, inFermavetro))
+      return
+    }
+
+    // Nodi con i lati scritti da FP PRO (compensatori, guide, jolly, telai interni e zoccoli): ogni pezzo
+    // corre lungo il suo lato e toglie la sua vista alla zona dei figli (monovia: coprivite e guida in alto,
+    // jolly ai lati). Banco 2026-12-06: vetri e accessori piu' vicini a FP PRO anche su PLANET e ES40.
+    const latiProfili = latiDeiPezzi(n, profili)
+    if (latiProfili) {
+      const dentro = { ...z }
+      profili.forEach((p, i) => {
+        const l = latiProfili[i]
+        aggiungi(p.dxf, p.tipo, verticale(l) ? alt(z) : larg(z))
+        const v = vista(p, 0)
+        if (l === 'sinistra') dentro.x0 += v
+        else if (l === 'destra') dentro.x1 -= v
+        else if (l === 'alto') dentro.y1 -= v
+        else dentro.y0 += v
+      })
+      n.figli.forEach(f => visita(f, dentro, inFermavetro))
       return
     }
 
