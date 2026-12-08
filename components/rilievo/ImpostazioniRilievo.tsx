@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button'
 import DialogForma from '@/components/rilievo/DialogForma'
 import DialogFormeStandard from '@/components/rilievo/DialogFormeStandard'
 import ListeBreviFp from '@/components/rilievo-fp/ListeBreviFp'
+import SerieAccessoriImpostazioni from '@/components/rilievo/SerieAccessoriImpostazioni'
 import type { FormaSerramentoDb } from '@/types/rilievo'
 import { shapeToPath } from '@/types/rilievo'
 import { deleteForma, toggleFormaAttiva } from '@/actions/rilievo'
@@ -40,7 +41,7 @@ export default function ImpostazioniRilievo({ forme: formeInit }: Props) {
   const [editing, setEditing] = useState<FormaSerramentoDb | undefined>()
   const [isPending, startTransition] = useTransition()
   const [standardOpen, setStandardOpen] = useState(false)
-  const [tab, setTab] = useState<'forme' | 'liste'>('forme')
+  const [tab, setTab] = useState<'forme' | 'liste' | 'serie'>('forme')
 
   const openNew = () => { setEditing(undefined); setDialogOpen(true) }
   const openEdit = (f: FormaSerramentoDb) => { setEditing(f); setDialogOpen(true) }
@@ -81,7 +82,7 @@ export default function ImpostazioniRilievo({ forme: formeInit }: Props) {
         <div className="flex items-center justify-between">
           <div>
             <h1 className="text-xl font-bold text-gray-900">Impostazioni rilievo</h1>
-            <p className="text-sm text-gray-500 mt-0.5">Forme serramento e liste brevi di colori e vetri</p>
+            <p className="text-sm text-gray-500 mt-0.5">Forme serramento, liste brevi di colori e vetri, serie e cartelle di accessori</p>
           </div>
           {tab === 'forme' && (
             <div className="flex gap-2">
@@ -108,6 +109,12 @@ export default function ImpostazioniRilievo({ forme: formeInit }: Props) {
           >
             Colori e vetri
           </button>
+          <button
+            onClick={() => setTab('serie')}
+            className={`px-3 py-1.5 rounded-md text-sm font-medium transition-colors ${tab === 'serie' ? 'bg-gray-900 text-white' : 'text-gray-600 hover:bg-gray-100'}`}
+          >
+            Serie e accessori
+          </button>
         </div>
       </div>
 
@@ -115,6 +122,7 @@ export default function ImpostazioniRilievo({ forme: formeInit }: Props) {
         {tab === 'liste' ? (
           <ListeBreviFp />
         ) : null}
+        {tab === 'serie' && <SerieAccessoriImpostazioni />}
         {tab === 'forme' && (forme.length === 0 ? (
           <div className="flex flex-col items-center justify-center h-full text-center text-gray-400 select-none px-8">
             <p className="text-sm font-medium mb-1">Nessuna forma configurata</p>
