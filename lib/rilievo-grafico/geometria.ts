@@ -32,8 +32,10 @@ export interface PezzoCalcolato {
   larghezzaTratto: number
   clip: Pt[]
   profondita: number
-  /** Elemento dell'albero a cui appartiene (divisione, anta, zona) o 'telaio' */
+  /** Elemento dell'albero a cui appartiene (divisione, anta, zona, telaio interno) o 'telaio' (l'esterno) */
   elemento: string
+  /** Solo telaio interno: zona (campo) su cui si ritaglia */
+  zona?: string
   /** Lunghezza lungo l'asse o il bordo, mm (indicativa: i tagli veri dipendono dai profili) */
   lunghezza: number
 }
@@ -215,6 +217,8 @@ export function calcolaDisegno(d: Pick<DisegnoGrafico, 'forma' | 'radice'>): Dis
   for (const p of out.pezzi) p.nome = `Telaio ${nomeLato(p.tratti, centro)}`
 
   let numeroZona = 0
+  // Il telaio esterno e' il primo: quelli interni sono Telaio 2, 3...
+  let numeroTelaio = 1
   const visita = (z: Zona, pol: Poligono, prof: number) => {
     const c = z.contenuto
     if (pol.p.length < 3) return
@@ -236,6 +240,22 @@ export function calcolaDisegno(d: Pick<DisegnoGrafico, 'forma' | 'radice'>): Dis
     }
     out.zone.push({ id: z.id, poligono: pol, profondita: prof, foglia: false, materiale: null, numero: 0 })
     const box = ingombro(pol.p)
+
+    if (c.tipo === 'telaio') {
+      // Un pezzo per lato del campo; dentro, la zona si stringe dello spessore del telaio
+      numeroTelaio++
+      const cz = baricentro(pol.p)
+      for (const [tag, t] of trattiPerTag(pol)) {
+        out.pezzi.push({
+          id: `${c.id}:${tag}`, ruolo: 'telaio', nome: `Telaio ${numeroTelaio} ${nomeLato(t.tratti, cz)}`,
+          tratti: t.tratti, larghezzaTratto: (t.copertura + SPESSORE.telaio) * 2, clip: pol.p,
+          profondita: prof, elemento: c.id, zona: z.id, lunghezza: lunghezzaTratti(t.tratti),
+        })
+      }
+      const interno: Poligono = { p: pol.p, b: pol.b.map(b => ({ tag: `${c.id}:${b.tag}`, copertura: b.copertura + SPESSORE.telaio })) }
+      visita(c.interno, interno, prof + 1)
+      return
+    }
 
     if (c.tipo === 'divisione') {
       const asse = c.verso === 'montante' ? 'x' : 'y'

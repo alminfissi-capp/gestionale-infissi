@@ -1,14 +1,14 @@
 'use client'
 
 import { useState } from 'react'
-import { Columns2, Grid3x3, Rows2, Trash2 } from 'lucide-react'
+import { Columns2, Frame, Grid3x3, Rows2, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import type { Apertura, Materiale, PosizioneTagli, Verso, Zona } from '@/types/rilievo-grafico'
 import type { DisegnoCalcolato } from '@/lib/rilievo-grafico/geometria'
 import { ingombro } from '@/lib/rilievo-grafico/forma'
 import {
-  aggiornaAnta, dividi, eliminaElemento, eliminaTaglio, griglia, impostaPosizione, mettiAnta, riempi, trovaZona, zonaDiElemento,
+  aggiornaAnta, dividi, eliminaElemento, eliminaTaglio, griglia, impostaPosizione, mettiAnta, mettiTelaio, riempi, togliTelaio, trovaZona, zonaDiElemento,
 } from '@/lib/rilievo-grafico/modifiche'
 import { NOMI_MATERIALE } from '@/lib/rilievo-grafico/ruoli'
 
@@ -138,6 +138,12 @@ export default function PannelloStruttura({ calc, radice, selezione, onRadice }:
             ))}
           </div>
         </Gruppo>
+        <Gruppo titolo="Telaio">
+          <Button size="sm" variant="outline" className="min-h-11 w-full gap-1" onClick={() => onRadice(mettiTelaio(radice, z.id), selezione)}>
+            <Frame className="size-4" />Metti un telaio nella zona
+          </Button>
+          <p className="text-xs text-muted-foreground">Es. telaio scorrevole in una veranda: poi scegli Scorrevole qui sopra.</p>
+        </Gruppo>
         <Gruppo titolo="Riempimento">
           <div className="grid grid-cols-3 gap-1">
             {MATERIALI.map(m => (
@@ -155,8 +161,19 @@ export default function PannelloStruttura({ calc, radice, selezione, onRadice }:
   // Pezzo selezionato
   const p = calc.pezzi.find(x => x.id === selezione.id)
   if (!p) return null
-  if (p.ruolo === 'telaio') {
+  if (p.ruolo === 'telaio' && p.elemento === 'telaio') {
     return <p className="text-sm"><b>{p.nome}</b> — tocca le quote sul disegno per cambiare le misure; tocca il lato per farne un arco.</p>
+  }
+  if (p.ruolo === 'telaio') {
+    // Telaio interno: segue il campo; dentro si lavora toccando la zona
+    return (
+      <div className="space-y-3">
+        <p className="text-sm"><b>{p.nome}</b> — segue la forma del campo. Tocca dentro il telaio per mettere ante, divisioni o vetro.</p>
+        <Button size="sm" variant="outline" className="min-h-11 gap-1" onClick={() => onRadice(togliTelaio(radice, p.elemento), null)}>
+          <Trash2 className="size-4" />Togli il telaio (resta quello che c&apos;è dentro)
+        </Button>
+      </div>
+    )
   }
 
   if (p.ruolo === 'montante' || p.ruolo === 'traverso') {
@@ -235,9 +252,14 @@ export default function PannelloStruttura({ calc, radice, selezione, onRadice }:
             </div>
           </Gruppo>
         )}
-        <Button size="sm" variant="outline" className="gap-1" onClick={() => onRadice(eliminaElemento(radice, a.id), null)}>
-          <Trash2 className="size-4" />Togli l&apos;anta
-        </Button>
+        <div className="flex flex-wrap gap-1">
+          <Button size="sm" variant="outline" className="gap-1" onClick={() => onRadice(eliminaElemento(radice, a.id), null)}>
+            <Trash2 className="size-4" />Togli l&apos;anta
+          </Button>
+          <Button size="sm" variant="outline" className="gap-1" onClick={() => onRadice(mettiTelaio(radice, zona.id), selezione)}>
+            <Frame className="size-4" />Telaio intorno
+          </Button>
+        </div>
       </div>
     )
   }

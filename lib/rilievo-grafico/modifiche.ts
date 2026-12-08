@@ -16,7 +16,7 @@ const contenutoFoglia = (c: Contenuto): Contenuto =>
 const nuovaZona = (c: Contenuto): Zona => ({ id: nuovoId(), contenuto: contenutoFoglia(c) })
 
 function figli(c: Contenuto): Zona[] {
-  return c.tipo === 'divisione' ? c.parti : c.tipo === 'anta' ? c.ante : []
+  return c.tipo === 'divisione' ? c.parti : c.tipo === 'anta' ? c.ante : c.tipo === 'telaio' ? [c.interno] : []
 }
 
 export function trovaZona(z: Zona, id: string): Zona | null {
@@ -28,10 +28,10 @@ export function trovaZona(z: Zona, id: string): Zona | null {
   return null
 }
 
-/** Zona che contiene la divisione o l'anta con questo id */
+/** Zona che contiene la divisione, l'anta o il telaio con questo id */
 export function zonaDiElemento(z: Zona, elemento: string): Zona | null {
   const c = z.contenuto
-  if ((c.tipo === 'divisione' || c.tipo === 'anta') && c.id === elemento) return z
+  if ((c.tipo === 'divisione' || c.tipo === 'anta' || c.tipo === 'telaio') && c.id === elemento) return z
   for (const f of figli(c)) {
     const r = zonaDiElemento(f, elemento)
     if (r) return r
@@ -44,6 +44,7 @@ function sostituisci(z: Zona, id: string, fn: (z: Zona) => Zona): Zona {
   const c = z.contenuto
   if (c.tipo === 'divisione') return { ...z, contenuto: { ...c, parti: c.parti.map(f => sostituisci(f, id, fn)) } }
   if (c.tipo === 'anta') return { ...z, contenuto: { ...c, ante: c.ante.map(f => sostituisci(f, id, fn)) } }
+  if (c.tipo === 'telaio') return { ...z, contenuto: { ...c, interno: sostituisci(c.interno, id, fn) } }
   return z
 }
 
@@ -128,10 +129,28 @@ function primoRiempimento(z: Zona): Contenuto {
   return { tipo: 'vuoto' }
 }
 
-/** Toglie una divisione o un'anta: la zona torna intera, col riempimento che aveva dentro */
+/**
+ * Mette un telaio nella zona, qualunque cosa contenga: il contenuto passa dentro il telaio con
+ * lo stesso id di zona (vetri e profili assegnati restano), il campo prende un id nuovo.
+ */
+export function mettiTelaio(radice: Zona, zonaId: string): Zona {
+  if (!trovaZona(radice, zonaId)) return radice
+  return sostituisci(radice, zonaId, z => ({ id: nuovoId(), contenuto: { tipo: 'telaio', id: nuovoId(), interno: z } }))
+}
+
+/** Toglie un telaio interno: il campo torna come era dentro il telaio */
+export function togliTelaio(radice: Zona, telaioId: string): Zona {
+  const z = zonaDiElemento(radice, telaioId)
+  if (!z || z.contenuto.tipo !== 'telaio') return radice
+  const interno = z.contenuto.interno
+  return sostituisci(radice, z.id, () => interno)
+}
+
+/** Toglie una divisione o un'anta: la zona torna intera, col riempimento che aveva dentro. Un telaio: come togliTelaio */
 export function eliminaElemento(radice: Zona, elemento: string): Zona {
   const z = zonaDiElemento(radice, elemento)
   if (!z) return radice
+  if (z.contenuto.tipo === 'telaio') return togliTelaio(radice, elemento)
   return sostituisci(radice, z.id, () => ({ id: z.id, contenuto: primoRiempimento(z) }))
 }
 

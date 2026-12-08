@@ -157,7 +157,7 @@ export default function DisegnoSvg({ calc, modo, selezione, profili, riempimenti
 
       {/* Pezzi: dal piu' interno al telaio, ognuno ritagliato sulla sua zona */}
       {pezzi.map(p => {
-        const clip = p.ruolo === 'telaio' ? `${uid}-forma` : p.ruolo === 'anta' || p.ruolo === 'anta_scorrevole'
+        const clip = p.ruolo === 'telaio' ? (p.zona ? `${uid}-z-${p.zona}` : `${uid}-forma`) : p.ruolo === 'anta' || p.ruolo === 'anta_scorrevole'
           ? `${uid}-a-${p.elemento}-${p.id.split(':')[1]}`
           : p.ruolo === 'fermavetro' || p.ruolo === 'fermapannello' ? `${uid}-z-${p.elemento}`
             // montanti, traversi e riporti: all'asse, solo dentro la forma
@@ -172,7 +172,7 @@ export default function DisegnoSvg({ calc, modo, selezione, profili, riempimenti
             onClick={interattivo && modo !== 'traccia' ? e => {
               e.stopPropagation()
               onPezzo?.(p.id)
-              if (p.ruolo === 'telaio' && onLato) onLato(Number(p.id.slice(1)), ancoraDelTocco(e))
+              if (p.elemento === 'telaio' && onLato) onLato(Number(p.id.slice(1)), ancoraDelTocco(e))
             } : undefined}
             className={interattivo && modo !== 'traccia' ? 'cursor-pointer' : undefined}>
             {!mini && <title>{p.nome}{profili?.[p.id] ? ` — ${profili[p.id].codice}` : ''}</title>}
