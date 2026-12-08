@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { ArrowLeft, Check, Loader2, PanelRightClose, PanelRightOpen, PenLine, Redo2, Shapes, Undo2 } from 'lucide-react'
+import { ArrowLeft, Check, Layers, Loader2, PanelRightClose, PanelRightOpen, PenLine, Redo2, Shapes, Undo2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -28,6 +28,8 @@ import SceltaForme from './SceltaForme'
 import PannelloStruttura, { type SelezioneStruttura } from './PannelloStruttura'
 import PannelloProfili from './PannelloProfili'
 import PannelloFinitura from './PannelloFinitura'
+import DialogSerie, { useNomiSerie } from './DialogSerie'
+import { useSerieAccessori } from '@/hooks/useSerieAccessori'
 
 /**
  * Voce disegnata del rilievo, aperta dentro la pagina del cantiere: funziona anche senza
@@ -108,6 +110,9 @@ function Editor({ iniziale, arrivate, onIndietro }: {
   const daSalvare = useRef<VoceDisegnata | null>(null)
   // Disegno completo: quello del cantiere + i profili dell'ufficio
   const disegno = useMemo(() => disegnoDellaVoce(r), [r])
+  const [sceltaSerie, setSceltaSerie] = useState(false)
+  const { elenco: elencoSerie } = useSerieAccessori()
+  const nomiSerie = useNomiSerie()
 
   const calc = useMemo(() => calcolaDisegno(disegno), [disegno])
   const conta = mancanti(calc, disegno.profili, disegno.riempimenti)
@@ -285,7 +290,14 @@ function Editor({ iniziale, arrivate, onIndietro }: {
           {(conta.pezzi > 0 || conta.riempimenti > 0) && <span className="ml-1 rounded-full bg-red-100 px-1.5 text-[11px] text-red-700">{conta.pezzi + conta.riempimenti}</span>}
         </Button>
         <Button size="sm" variant={scheda === 'finitura' ? 'default' : 'outline'} onClick={() => { setScheda('finitura'); setTraccia(false); apri(null) }}>3 · Colori e accessori</Button>
+        <Button size="sm" variant="outline" className={`ml-auto max-w-full gap-1 ${(r.grafico.serie ?? []).length === 0 ? 'border-amber-400 text-amber-800' : ''}`}
+          onClick={() => { apri(null); setSceltaSerie(true) }}>
+          <Layers className="size-4 shrink-0" />
+          <span className="truncate">{(r.grafico.serie ?? []).length === 0 ? 'Scegli serie' : `Serie: ${r.grafico.serie.map(id => nomiSerie.get(id)?.nome ?? id).join(', ')}`}</span>
+        </Button>
       </div>
+      <DialogSerie aperto={sceltaSerie} onChiudi={() => setSceltaSerie(false)} elenco={elencoSerie} serie={r.grafico.serie ?? []}
+        onCambia={serie => cambiaFinitura({ ...r.grafico, serie })} />
 
       <div className={`grid gap-3 ${pannelloAperto || scheda === 'finitura' ? 'lg:grid-cols-[minmax(0,1fr)_24rem]' : ''}`}>
         <div className="space-y-2">
