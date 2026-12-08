@@ -13,6 +13,22 @@ const messaggio = (e: unknown, riserva: string) => (e instanceof Error ? e.messa
 export interface SerieCatalogo { fpId: number; nome: string; descrizione: string | null }
 export interface VetroCatalogo { fpId: number; codice: string; descrizione: string | null; spessore: number | null }
 
+/**
+ * Solo le serie di FP PRO (nome e descrizione). Per chi non ha bisogno di vetri e pannelli:
+ * l'elenco dei pannelli scorre tutte le strutture e da solo supera il limite di 8 secondi.
+ */
+export async function elencoSerieFp(): Promise<SerieCatalogo[] | { errore: string }> {
+  try {
+    const supabase = await createClient()
+    const orgId = await getOrgId()
+    const serie = await selectAll<{ fp_id: number; nome: string; descrizione: string | null }>((da, a) => supabase.from('fp_serie')
+      .select('fp_id, nome, descrizione').eq('organization_id', orgId).eq('presente', true).eq('visibile', true).order('fp_id').range(da, a))
+    return serie.map(s => ({ fpId: s.fp_id, nome: s.nome, descrizione: s.descrizione })).sort((a, b) => a.nome.localeCompare(b.nome))
+  } catch (e) {
+    return { errore: messaggio(e, 'Serie non disponibili') }
+  }
+}
+
 /** Serie, vetri e pannelli per l'ufficio (con la rete) */
 export async function catalogoUfficio(): Promise<{ serie: SerieCatalogo[]; vetri: VetroCatalogo[]; pannelli: string[] } | { errore: string }> {
   try {
@@ -25,7 +41,9 @@ export async function catalogoUfficio(): Promise<{ serie: SerieCatalogo[]; vetri
         .select('fp_id, codice, descrizione, spessore:dati->>spessore').eq('organization_id', orgId).eq('presente', true).order('fp_id').range(da, a)),
       supabase.rpc('fp_pannelli_strutture'),
     ])
-    if (pannelli.error) return { errore: pannelli.error.message }
+    // L'elenco dei pannelli scorre tutte le strutture e puo' superare il limite di tempo: senza,
+    // serie e vetri restano disponibili e il pannello si scrive a mano ("Altro pannello").
+    if (pannelli.error) console.error('fp_pannelli_strutture:', pannelli.error.message)
     return {
       serie: serie.map(s => ({ fpId: s.fp_id, nome: s.nome, descrizione: s.descrizione })).sort((a, b) => a.nome.localeCompare(b.nome)),
       vetri: vetri.map(v => {
@@ -33,7 +51,7 @@ export async function catalogoUfficio(): Promise<{ serie: SerieCatalogo[]; vetri
         return { fpId: v.fp_id, codice: v.codice, descrizione: v.descrizione, spessore: Number.isFinite(sp) ? sp : null }
       }).sort((a, b) => a.codice.localeCompare(b.codice)),
       // "PANELS\40MM.DXF" -> "40MM"
-      pannelli: ((pannelli.data ?? []) as { dxf: string }[])
+      pannelli: ((pannelli.error ? [] : pannelli.data ?? []) as { dxf: string }[])
         .map(p => p.dxf.slice(p.dxf.lastIndexOf('\\') + 1).replace(/\.dxf$/i, ''))
         .filter((x, i, a) => a.indexOf(x) === i),
     }
