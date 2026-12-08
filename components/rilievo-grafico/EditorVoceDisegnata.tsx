@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { ArrowLeft, Check, Layers, Loader2, PanelRightClose, PanelRightOpen, PenLine, Redo2, Shapes, Undo2 } from 'lucide-react'
+import { ArrowLeft, Check, Layers, Loader2, PanelRightClose, PanelRightOpen } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -29,6 +29,8 @@ import PannelloStruttura, { type SelezioneStruttura } from './PannelloStruttura'
 import PannelloProfili from './PannelloProfili'
 import PannelloFinitura from './PannelloFinitura'
 import DialogSerie, { useNomiSerie } from './DialogSerie'
+import BarraComandi, { descriviComando } from './BarraComandi'
+import { applicaComando, type Bersaglio, type Comando } from '@/lib/rilievo-grafico/comandi'
 import { useSerieAccessori } from '@/hooks/useSerieAccessori'
 
 /**
@@ -94,6 +96,8 @@ function Editor({ iniziale, arrivate, onIndietro }: {
   const [storia, setStoria] = useState<{ indietro: VoceGraficoDati[]; avanti: VoceGraficoDati[] }>({ indietro: [], avanti: [] })
   const [scheda, setScheda] = useState<Scheda>('struttura')
   const [traccia, setTraccia] = useState(false)
+  // Comando della barra: resta acceso, ogni zona toccata lo riceve (come FP PRO)
+  const [comando, setComando] = useState<Comando>({ tipo: 'seleziona' })
   const [selS, setSelS] = useState<SelezioneStruttura>(null)
   const [selP, setSelP] = useState<Set<string>>(new Set())
   const [stato, setStato] = useState<Stato>('salvato')
@@ -261,6 +265,20 @@ function Editor({ iniziale, arrivate, onIndietro }: {
     toast.success(t.posizione.modo === 'uguali' ? `${t.verso === 'montante' ? 'Montante' : 'Traverso'} a metà` : `${t.verso === 'montante' ? 'Montante' : 'Traverso'} a ${t.posizione.quote[0]} mm`)
   }
 
+  /** Comando acceso + tocco su zona o pezzo */
+  const usaComando = (b: Bersaglio) => {
+    const e = applicaComando(r.grafico.radice, calc, comando, b)
+    if (e.radice) cambiaRadice(e.radice, null)
+    else if (e.avviso) toast.info(e.avviso)
+  }
+  const scegliComando = (c: Comando) => {
+    apri(null)
+    setTraccia(false)
+    setSelS(null)
+    setComando(c)
+  }
+  const conComando = scheda === 'struttura' && comando.tipo !== 'seleziona' && !traccia
+
   const selezioneSvg = scheda === 'struttura' ? new Set(selS ? [selS.id] : []) : selP
   const tocca = (id: string) => {
     if (scheda === 'struttura') return
@@ -301,21 +319,25 @@ function Editor({ iniziale, arrivate, onIndietro }: {
 
       <div className={`grid gap-3 ${pannelloAperto || scheda === 'finitura' ? 'lg:grid-cols-[minmax(0,1fr)_24rem]' : ''}`}>
         <div className="space-y-2">
-          <div className="flex flex-wrap items-center gap-1">
-            {scheda === 'struttura' && (
-              <>
-                <Button size="sm" variant="outline" className="gap-1" disabled={storia.indietro.length === 0} onClick={annulla}><Undo2 className="size-4" />Annulla</Button>
-                <Button size="sm" variant="outline" className="gap-1" disabled={storia.avanti.length === 0} onClick={ripeti}><Redo2 className="size-4" />Ripeti</Button>
-                <Button size="sm" variant="outline" className="gap-1" onClick={() => { apri(null); setScegliForma(true) }}><Shapes className="size-4" />Forme</Button>
-                <Button size="sm" variant={traccia ? 'default' : 'outline'} className="gap-1" onClick={() => setTraccia(t => !t)}><PenLine className="size-4" />Traccia{traccia ? ' (attivo)' : ''}</Button>
-              </>
-            )}
-            <Button size="sm" variant={pannelloAperto ? 'secondary' : 'outline'} className="ml-auto gap-1" onClick={() => cambiaPannello(!pannelloAperto)}>
-              {pannelloAperto ? <PanelRightClose className="size-4" /> : <PanelRightOpen className="size-4" />}
-              {pannelloAperto ? 'Chiudi pannello' : 'Apri pannello'}
-            </Button>
-            {scheda === 'struttura' && traccia && <span className="w-full text-xs text-muted-foreground">Disegna una riga da un lato all&apos;altro di una zona</span>}
-          </div>
+          {scheda === 'struttura' ? (
+            <BarraComandi comando={traccia ? { tipo: 'seleziona' } : comando} onComando={scegliComando}
+              traccia={traccia} onTraccia={() => { const t = !traccia; scegliComando({ tipo: 'seleziona' }); setTraccia(t) }}
+              puoAnnullare={storia.indietro.length > 0} puoRipetere={storia.avanti.length > 0} onAnnulla={annulla} onRipeti={ripeti}
+              onForme={() => { apri(null); setScegliForma(true) }}
+              pannelloAperto={pannelloAperto} onPannello={() => cambiaPannello(!pannelloAperto)} />
+          ) : (
+            <div className="flex flex-wrap items-center gap-1">
+              <Button size="sm" variant={pannelloAperto ? 'secondary' : 'outline'} className="ml-auto gap-1" onClick={() => cambiaPannello(!pannelloAperto)}>
+                {pannelloAperto ? <PanelRightClose className="size-4" /> : <PanelRightOpen className="size-4" />}
+                {pannelloAperto ? 'Chiudi pannello' : 'Apri pannello'}
+              </Button>
+            </div>
+          )}
+          {scheda === 'struttura' && (traccia || conComando) && (
+            <p className="rounded-md bg-primary/10 px-2 py-1.5 text-sm text-primary">
+              {traccia ? 'Traccia: disegna col dito una riga da un lato all’altro di una zona' : descriviComando(comando)}
+            </p>
+          )}
           <div className="relative rounded-lg border bg-white p-2">
             <DisegnoSvg
               calc={calc}
@@ -326,8 +348,8 @@ function Editor({ iniziale, arrivate, onIndietro }: {
               riempimenti={disegno.riempimenti}
               quoteForma={quote}
               // Scheda 3 (colori e accessori): il disegno e' solo da guardare
-              onZona={scheda === 'finitura' ? undefined : id => (scheda === 'struttura' ? setSelS(s => (s?.id === id ? null : { tipo: 'zona', id })) : tocca(id))}
-              onPezzo={scheda === 'finitura' ? undefined : id => (scheda === 'struttura' ? setSelS(s => (s?.id === id ? null : { tipo: 'pezzo', id })) : tocca(id))}
+              onZona={scheda === 'finitura' ? undefined : id => (conComando ? usaComando({ tipo: 'zona', id }) : scheda === 'struttura' ? setSelS(s => (s?.id === id ? null : { tipo: 'zona', id })) : tocca(id))}
+              onPezzo={scheda === 'finitura' ? undefined : id => (conComando ? usaComando({ tipo: 'pezzo', id }) : scheda === 'struttura' ? setSelS(s => (s?.id === id ? null : { tipo: 'pezzo', id })) : tocca(id))}
               onQuota={scheda === 'finitura' ? undefined : (id, ancora) => {
                 setSelS({ tipo: 'pezzo', id })
                 const q = calc.quote.find(x => x.id === id)
