@@ -12,7 +12,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import DialogAccessorioFp from '@/components/rilievo-fp/DialogAccessorioFp'
 import { useSerieAccessori } from '@/hooks/useSerieAccessori'
 import { useOnlineStatus } from '@/hooks/useOnlineStatus'
-import { catalogoUfficio } from '@/actions/rilievo-grafico'
+import { elencoSerieFp } from '@/actions/rilievo-grafico'
 import { getSerieAccessoriFp, type SerieAccessoriFp } from '@/actions/rilievo-fp'
 import {
   aggiungiVoceCartella, attivaSerie, creaCartella, disattivaSerie, eliminaCartella, rinominaCartella,
@@ -38,10 +38,10 @@ export default function SerieAccessoriImpostazioni() {
 
   useEffect(() => {
     let vivo = true
-    void catalogoUfficio().then(r => {
+    void elencoSerieFp().then(r => {
       if (!vivo) return
       if ('errore' in r) toast.error(r.errore)
-      else setTutteSerie(r.serie)
+      else setTutteSerie(r)
     }).catch(() => vivo && toast.error('Catalogo non raggiungibile: serve la rete'))
     return () => { vivo = false }
   }, [])
