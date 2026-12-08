@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { db } from '@/lib/db'
 import { firmeImmagini, getAccessoriAColoreFp, getNomiBreviCorretti, getPreferenzeFp, scaricaCatalogo } from '@/actions/rilievo-fp'
 import { posizioneSicura } from '@/lib/fppro/sync-rilievi'
+import { aggiornaSerieAccessoriLocali } from '@/hooks/useSerieAccessori'
 import type {
   ColoreLocale, PannelloLocale, PosizioneFp, SerieLocale, SezioneLocale, StrutturaLocale, TabellaCatalogoLocale, TelaioLocale, VetroLocale,
 } from '@/types/rilievo-fp'
@@ -105,6 +106,9 @@ export function useCatalogoLocale() {
           await db.fpNomiBrevi.bulkPut(nomiBrevi)
         })
       }
+
+      // Serie attivate e cartelle di accessori: piccole, si sostituiscono per intero.
+      await aggiornaSerieAccessoriLocali()
 
       setStato(s => ({ ...s, fase: 'immagini' }))
       const servono = (await db.fpStrutture.orderBy('immagine').uniqueKeys()) as string[]

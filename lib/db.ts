@@ -1,5 +1,6 @@
 import type { AccessorioAColore } from '@/lib/fppro/opzioni-voce'
 import Dexie, { type EntityTable } from 'dexie'
+import type { ElencoSerieAccessori } from '@/types/rilievo-serie'
 import type { Cliente } from '@/types/cliente'
 import type { CategoriaConListini } from '@/types/listino'
 import type { PreventivoInput, ArticoloWizard, ClienteSnapshot } from '@/types/preventivo'
@@ -89,6 +90,8 @@ class GestionaleDB extends Dexie {
   fpAccessoriColori!: EntityTable<AccessorioAColore, 'codice'>
   /** Nomi brevi corretti a mano (fp_nomi_brevi): chiave 'kit:<codice minuscolo>' */
   fpNomiBrevi!: EntityTable<{ chiave: string; nome: string }, 'chiave'>
+  /** Serie attivate e cartelle di accessori (rilievo_*): ultima lettura intera, per l'uso senza rete */
+  serieAccessori!: EntityTable<{ chiave: 'tutto'; dati: ElencoSerieAccessori; aggiornatoAt: string }, 'chiave'>
   fpTelai!: EntityTable<TelaioLocale, 'fp_id'>
   fpSezioni!: EntityTable<SezioneLocale, 'fp_id'>
   fpSerie!: EntityTable<SerieLocale, 'fp_id'>
@@ -350,6 +353,8 @@ class GestionaleDB extends Dexie {
     this.version(13).stores({ rilieviGrafici: null, eliminatiGrafici: null })
     // Nomi brevi da cantiere corretti a mano (2026-11-14): tabella nuova, le altre restano come sono.
     this.version(14).stores({ fpNomiBrevi: 'chiave' })
+    // Serie attivate e cartelle di accessori (2026-12-08): una riga con tutto l'elenco.
+    this.version(15).stores({ serieAccessori: 'chiave' })
   }
 }
 
