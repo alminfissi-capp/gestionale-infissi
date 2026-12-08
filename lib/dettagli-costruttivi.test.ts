@@ -5,7 +5,7 @@ import { XMLParser } from 'fast-xml-parser'
 import { OPZIONI_XML, strutturaDaXml } from '@/lib/fppro/strutture-xml'
 import { nuovaVoceFp } from '@/lib/fppro/rilievo-fp'
 import { nuovaVoceDisegnata } from '@/lib/rilievo-unico'
-import { dividi } from '@/lib/rilievo-grafico/modifiche'
+import { dividi, mettiTelaio } from '@/lib/rilievo-grafico/modifiche'
 import { calcolaDisegno } from '@/lib/rilievo-grafico/geometria'
 import { RIGHE, dettagliVoceDisegnata, dettagliVoceFp, notaAggiornata, notaDaSalvare } from './dettagli-costruttivi'
 import type { VoceFpDati, VoceFpVera } from '@/types/rilievo-fp'
@@ -77,6 +77,20 @@ describe('dettagliVoceDisegnata', () => {
     expect(d.righe.Montanti).toBe('UP61840 (1)')
     expect(d.righe.Vetri).toBe('33.1_16_4')
     expect(d.righe.Traversi).toBeNull()
+  })
+  it('telaio interno: nella riga Telaio dopo l esterno, come "telaio 2"', () => {
+    const v = base()
+    const div = dividi(v.grafico.radice, v.grafico.radice.id, 'montante', { modo: 'uguali' }, 2)
+    const campo = div.contenuto.tipo === 'divisione' ? div.contenuto.parti[1].id : ''
+    v.grafico = { ...v.grafico, radice: mettiTelaio(div, campo) }
+    const calc = calcolaDisegno(v.grafico)
+    const profili: Record<string, { fpId: number; codice: string; descrizione: null }> = {}
+    for (const p of calc.pezzi) {
+      if (p.ruolo === 'telaio') profili[p.id] = { fpId: 1, codice: p.elemento === 'telaio' ? 'UP61833' : 'SL100', descrizione: null }
+    }
+    expect(dettagliVoceDisegnata({ ...v, assegnazioni: { profili, riempimenti: {} } }, new Map()).righe.Telaio).toBe('UP61833 · telaio 2: SL100')
+    // senza assegnazioni: anche il telaio interno resta da assegnare
+    expect(dettagliVoceDisegnata(v, new Map()).righe.Telaio).toBe('da assegnare · telaio 2: da assegnare')
   })
 })
 

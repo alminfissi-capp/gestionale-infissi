@@ -106,13 +106,19 @@ export function dettagliVoceDisegnata(v: VoceDisegnata, nomiSerie: Map<number, s
     const c = codici(RUOLI[e] ?? [])
     return e === 'Montanti' || e === 'Traversi' ? conConteggio(c) : elenco(c)
   }
+  // Telaio: l'esterno, poi i telai interni (in ordine di disegno) come "telaio 2", "telaio 3"...
+  const codiciDi = (elemento: string) => calc.pezzi.filter(p => p.ruolo === 'telaio' && p.elemento === elemento)
+    .map(p => disegno.profili[p.id]?.codice || DA_ASSEGNARE)
+  const interni = [...new Set(calc.pezzi.filter(p => p.ruolo === 'telaio' && p.elemento !== 'telaio').map(p => p.elemento))]
+  const rigaTelaio = [elenco(codiciDi('telaio')), ...interni.map((el, i) => `telaio ${i + 2}: ${elenco(codiciDi(el))}`)]
+    .filter(Boolean).join(' · ') || null
   return {
     titolo: [r.tipo, r.serie ? `serie ${r.serie}` : null].filter(Boolean).join(' · '),
     larghezza: r.larghezza,
     altezza: r.altezza,
     mqPezzo: (r.larghezza * r.altezza) / 1e6,
     righe: {
-      Telaio: riga('Telaio'), Anta: riga('Anta'), Riporto: riga('Riporto'), Montanti: riga('Montanti'),
+      Telaio: rigaTelaio, Anta: riga('Anta'), Riporto: riga('Riporto'), Montanti: riga('Montanti'),
       Traversi: riga('Traversi'), Fermavetro: riga('Fermavetro'),
       Vetri: elenco(vetri),
       Accessori: r.accessori,

@@ -36,6 +36,8 @@ export type Contenuto =
   | { tipo: 'divisione'; id: string; verso: Verso; posizione: PosizioneTagli; parti: Zona[] }
   /** Una zona per anta, da sinistra a destra; dentro ognuna il suo contenuto */
   | { tipo: 'anta'; id: string; apertura: Apertura; mano: 'sx' | 'dx' | null; ante: Zona[] }
+  /** Telaio dentro il campo (es. telaio scorrevole in una veranda): ne segue la forma, dentro una zona normale */
+  | { tipo: 'telaio'; id: string; interno: Zona }
 
 export interface Zona { id: string; contenuto: Contenuto }
 
