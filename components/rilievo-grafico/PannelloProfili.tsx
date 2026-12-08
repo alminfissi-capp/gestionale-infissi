@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
-import { Loader2, X } from 'lucide-react'
+import { Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -38,7 +38,6 @@ export default function PannelloProfili({ calc, disegno, selezione, onSelezione,
   const [catalogo, setCatalogo] = useState<{ serie: SerieCatalogo[]; vetri: VetroCatalogo[]; pannelli: string[] } | null>(null)
   const [errore, setErrore] = useState<string | null>(null)
   const [profili, setProfili] = useState<ProfiloCatalogo[] | null>(null)
-  const [cercaSerie, setCercaSerie] = useState('')
   const [cerca, setCerca] = useState('')
   const [soloRuolo, setSoloRuolo] = useState(true)
   const [numPagina, setNumPagina] = useState(1)
@@ -111,37 +110,9 @@ export default function PannelloProfili({ calc, disegno, selezione, onSelezione,
     <Paginazione pagina={vista.pagina} totale={elencoVisibile.length} onPagina={setNumPagina} />
   )
 
-  const serieTrovate = (catalogo?.serie ?? []).filter(s => !disegno.serie.includes(s.fpId))
-    .filter(s => !cercaSerie.trim() || `${s.nome} ${s.descrizione ?? ''}`.toLowerCase().includes(cercaSerie.trim().toLowerCase()))
-
   return (
     <div className="space-y-4">
       {errore && <p className="rounded-md bg-red-50 p-2 text-sm text-red-700">{errore}</p>}
-
-      <div className="space-y-1.5">
-        <p className="text-sm font-semibold">Serie del serramento</p>
-        <div className="flex flex-wrap gap-1">
-          {disegno.serie.map(id => (
-            <span key={id} className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-sm">
-              {nomeSerie.get(id) ?? `Serie ${id}`}
-              <button type="button" aria-label="Togli serie" onClick={() => onDisegno({ ...disegno, serie: disegno.serie.filter(x => x !== id) })}><X className="size-3.5" /></button>
-            </span>
-          ))}
-          {disegno.serie.length === 0 && <span className="text-sm text-muted-foreground">Nessuna: scegline una o più, si vedranno solo le loro barre.</span>}
-        </div>
-        <Input className="h-8" placeholder="Aggiungi serie…" value={cercaSerie} onChange={e => setCercaSerie(e.target.value)} />
-        {cercaSerie.trim() && (
-          <div className="max-h-40 overflow-y-auto rounded-md border">
-            {serieTrovate.map(s => (
-              <button key={s.fpId} type="button" className="block w-full px-2 py-1 text-left text-sm hover:bg-accent"
-                onClick={() => { onDisegno({ ...disegno, serie: [...disegno.serie, s.fpId] }); setCercaSerie('') }}>
-                <b>{s.nome}</b> <span className="text-muted-foreground">{s.descrizione ?? ''}</span>
-              </button>
-            ))}
-            {serieTrovate.length === 0 && <p className="p-2 text-sm text-muted-foreground">Nessuna serie</p>}
-          </div>
-        )}
-      </div>
 
       <div className="space-y-1.5">
         <p className="text-sm">
@@ -180,7 +151,7 @@ export default function PannelloProfili({ calc, disegno, selezione, onSelezione,
           {pezziSel.some(p => disegno.profili[p.id]) && (
             <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={() => assegnaPezzi(null)}>Togli la barra assegnata</Button>
           )}
-          {disegno.serie.length === 0 ? <p className="text-sm text-muted-foreground">Scegli prima le serie.</p>
+          {disegno.serie.length === 0 ? <p className="text-sm text-muted-foreground">Tocca «Serie» in alto per scegliere le serie: si vedranno solo le loro barre.</p>
             : profili === null ? <p className="flex items-center gap-1 text-sm text-muted-foreground"><Loader2 className="size-4 animate-spin" />Carico i profili…</p>
               : (
                 <>
@@ -231,7 +202,7 @@ export default function PannelloProfili({ calc, disegno, selezione, onSelezione,
                   </>
                 )}
                 {(materiali[0] === 'doghe' || materiali[0] === 'lamelle') && (disegno.serie.length === 0
-                  ? <p className="p-2 text-sm text-muted-foreground">Scegli prima le serie.</p>
+                  ? <p className="p-2 text-sm text-muted-foreground">Tocca «Serie» in alto per scegliere le serie: si vedranno solo le loro barre.</p>
                   : inPagina(elencoDoghe).map(p => (
                     <RigaProfilo key={p.fpId} p={p} serie={p.serieFpId !== null ? nomeSerie.get(p.serieFpId) : undefined} onClick={() => assegnaZone({ fpId: p.fpId, codice: p.codice, descrizione: p.descrizione })} />
                   )))}
