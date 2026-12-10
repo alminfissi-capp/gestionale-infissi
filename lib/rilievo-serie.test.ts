@@ -65,3 +65,31 @@ describe('accessoriPerSerie', () => {
     expect(g).toEqual([{ serieFpId: 10, nomeSerie: 'S70', cartelle: [{ id: 'c1', nome: 'Maniglie', voci: [voce('v2', 'MAN2', 'Maniglia DK', 1)] }] }])
   })
 })
+
+describe('cartelle generiche (senza serie)', () => {
+  const conGeneriche: ElencoSerieAccessori = {
+    ...elenco,
+    cartelle: [
+      ...elenco.cartelle,
+      { id: 'g2', serieFpId: null, nome: 'Siliconi', ordine: 1, voci: [voce('v7', 'SIL', 'Silicone trasparente')] },
+      { id: 'g1', serieFpId: null, nome: 'Kit generici', ordine: 0, voci: [voce('v6', 'KIT1', 'Kit maniglia universale')] },
+    ],
+  }
+  it('compaiono per prime, anche senza serie accese', () => {
+    expect(accessoriPerSerie(conGeneriche, [], '', nomi)).toEqual([
+      { serieFpId: null, nomeSerie: 'Generici (tutte le serie)', cartelle: [
+        { id: 'g1', nome: 'Kit generici', voci: [voce('v6', 'KIT1', 'Kit maniglia universale')] },
+        { id: 'g2', nome: 'Siliconi', voci: [voce('v7', 'SIL', 'Silicone trasparente')] },
+      ] },
+    ])
+    expect(accessoriPerSerie(conGeneriche, [10], '', nomi).map(g => g.nomeSerie)).toEqual(['Generici (tutte le serie)', 'S70'])
+  })
+  it('la ricerca vale anche per le generiche', () => {
+    const g = accessoriPerSerie(conGeneriche, [10], 'silicone', nomi)
+    expect(g.map(x => x.cartelle.map(c => c.id))).toEqual([['g2']])
+  })
+  it('senza cartelle generiche non compare il gruppo', () => {
+    expect(accessoriPerSerie(elenco, [], '', nomi)).toEqual([])
+  })
+})
+

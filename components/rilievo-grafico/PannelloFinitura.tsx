@@ -22,9 +22,8 @@ export default function PannelloFinitura({ g, onCambia }: { g: VoceGraficoDati; 
   const { isOnline } = useOnlineStatus()
   const { elenco } = useSerieAccessori()
   const nomiSerie = useNomiSerie()
-  const cartelle: CartelleVoce | undefined = (g.serie ?? []).length > 0
-    ? { gruppi: testo => (elenco ? accessoriPerSerie(elenco, g.serie, testo, nomiSerie) : []), senzaCopia: elenco === null }
-    : undefined
+  // Cartelle delle serie accese + quelle generiche (valgono per tutte le serie)
+  const cartelle: CartelleVoce = { gruppi: testo => (elenco ? accessoriPerSerie(elenco, g.serie ?? [], testo, nomiSerie) : []), senzaCopia: elenco === null }
   const colori = useLiveQuery(() => db.fpColori.filter(c => c.presente).toArray(), [], [])
   const preferenze = useLiveQuery(() => db.fpPreferenze.where('tipo').equals('colore').toArray(), [], [])
   const preferiti = new Set(preferenze.map(p => String(p.rif)))

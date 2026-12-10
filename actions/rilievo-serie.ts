@@ -19,7 +19,7 @@ export async function leggiSerieAccessori(): Esito<ElencoSerieAccessori> {
     const [serie, cartelle, voci] = await Promise.all([
       selectAll<{ id: string; serie_fp_id: number; ordine: number }>((da, a) => supabase.from('rilievo_serie_attive')
         .select('id, serie_fp_id, ordine').eq('organization_id', orgId).order('ordine').order('id').range(da, a)),
-      selectAll<{ id: string; serie_fp_id: number; nome: string; ordine: number }>((da, a) => supabase.from('rilievo_cartelle_accessori')
+      selectAll<{ id: string; serie_fp_id: number | null; nome: string; ordine: number }>((da, a) => supabase.from('rilievo_cartelle_accessori')
         .select('id, serie_fp_id, nome, ordine').eq('organization_id', orgId).order('ordine').order('id').range(da, a)),
       selectAll<{ id: string; cartella_id: string; codice: string; serie_accessorio: string; descrizione: string | null; ordine: number }>((da, a) =>
         supabase.from('rilievo_cartelle_accessori_voci').select('id, cartella_id, codice, serie_accessorio, descrizione, ordine')
@@ -38,10 +38,10 @@ export async function leggiSerieAccessori(): Esito<ElencoSerieAccessori> {
   }
 }
 
-async function prossimoOrdine(tabella: string, filtro: Record<string, string | number>): Promise<number> {
+async function prossimoOrdine(tabella: string, filtro: Record<string, string | number | null>): Promise<number> {
   const supabase = await createClient()
   let q = supabase.from(tabella).select('ordine')
-  for (const [k, v] of Object.entries(filtro)) q = q.eq(k, v)
+  for (const [k, v] of Object.entries(filtro)) q = v === null ? q.is(k, null) : q.eq(k, v)
   const { data, error } = await q.order('ordine', { ascending: false }).limit(1)
   controlla(error)
   return ((data?.[0] as { ordine: number } | undefined)?.ordine ?? -1) + 1
@@ -107,7 +107,8 @@ export async function spostaSerie(serieFpId: number, verso: -1 | 1): Esito {
   }
 }
 
-export async function creaCartella(serieFpId: number, nome: string): Esito<{ id: string }> {
+/** serieFpId null = cartella generica (vale per tutte le serie) */
+export async function creaCartella(serieFpId: number | null, nome: string): Esito<{ id: string }> {
   try {
     if (!nome.trim()) return { errore: 'Scrivi il nome della cartella' }
     const supabase = await createClient()
@@ -156,8 +157,9 @@ export async function spostaCartella(id: string, verso: -1 | 1): Esito {
     const { data: c, error: e1 } = await supabase.from('rilievo_cartelle_accessori').select('serie_fp_id')
       .eq('id', id).eq('organization_id', orgId).single()
     controlla(e1)
-    const { data, error } = await supabase.from('rilievo_cartelle_accessori').select('id, ordine')
-      .eq('organization_id', orgId).eq('serie_fp_id', (c as { serie_fp_id: number }).serie_fp_id).order('ordine').order('id')
+    const serie = (c as { serie_fp_id: number | null }).serie_fp_id
+    const base = supabase.from('rilievo_cartelle_accessori').select('id, ordine').eq('organization_id', orgId)
+    const { data, error } = await (serie === null ? base.is('serie_fp_id', null) : base.eq('serie_fp_id', serie)).order('ordine').order('id')
     controlla(error)
     await scambia('rilievo_cartelle_accessori', (data ?? []) as { id: string; ordine: number }[], id, verso)
     return { ok: true }

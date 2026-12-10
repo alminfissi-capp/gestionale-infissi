@@ -41,8 +41,8 @@ export async function catalogoUfficio(): Promise<{ serie: SerieCatalogo[]; vetri
         .select('fp_id, codice, descrizione, spessore:dati->>spessore').eq('organization_id', orgId).eq('presente', true).order('fp_id').range(da, a)),
       supabase.rpc('fp_pannelli_strutture'),
     ])
-    // L'elenco dei pannelli scorre tutte le strutture e puo' superare il limite di tempo: senza,
-    // serie e vetri restano disponibili e il pannello si scrive a mano ("Altro pannello").
+    // Pannelli gia' calcolati al salvataggio delle strutture (fp_strutture_pannelli). Se la lettura
+    // fallisse, serie e vetri restano disponibili e il pannello si scrive a mano ("Altro pannello").
     if (pannelli.error) console.error('fp_pannelli_strutture:', pannelli.error.message)
     return {
       serie: serie.map(s => ({ fpId: s.fp_id, nome: s.nome, descrizione: s.descrizione })).sort((a, b) => a.nome.localeCompare(b.nome)),

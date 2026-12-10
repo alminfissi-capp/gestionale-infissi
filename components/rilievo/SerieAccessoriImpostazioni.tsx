@@ -27,7 +27,8 @@ export default function SerieAccessoriImpostazioni() {
   const { isOnline } = useOnlineStatus()
   const { elenco, ricarica } = useSerieAccessori()
   const [tutteSerie, setTutteSerie] = useState<{ fpId: number; nome: string; descrizione: string | null }[] | null>(null)
-  const [serieSel, setSerieSel] = useState<number | null>(null)
+  // 'generici' = cartelle senza serie, valgono per tutte le serie
+  const [serieSel, setSerieSel] = useState<number | 'generici' | null>(null)
   const [cartellaSel, setCartellaSel] = useState<string | null>(null)
   const [sceltaSerie, setSceltaSerie] = useState(false)
   const [cercaSerie, setCercaSerie] = useState('')
@@ -48,10 +49,11 @@ export default function SerieAccessoriImpostazioni() {
 
   const nomi: NomiSerie = useMemo(() => new Map((tutteSerie ?? []).map(s => [s.fpId, { nome: s.nome, descrizione: s.descrizione }])), [tutteSerie])
   const attive = elenco ? serieDaMostrare(elenco, [], nomi) : []
-  const cartelle = (elenco?.cartelle ?? []).filter(c => c.serieFpId === serieSel).sort((a, b) => a.ordine - b.ordine)
+  const serieCartelle = serieSel === 'generici' ? null : serieSel
+  const cartelle = serieSel === null ? [] : (elenco?.cartelle ?? []).filter(c => c.serieFpId === serieCartelle).sort((a, b) => a.ordine - b.ordine)
   const cartella = cartelle.find(c => c.id === cartellaSel) ?? null
   const voci = [...(cartella?.voci ?? [])].sort((a, b) => a.ordine - b.ordine)
-  const nomeSerieSel = attive.find(s => s.fpId === serieSel)?.nome
+  const titoloCartelle = serieSel === 'generici' ? 'Cartelle generiche (tutte le serie)' : `Cartelle di ${attive.find(s => s.fpId === serieSel)?.nome ?? ''}`
 
   /** Esegue un'azione, avvisa se fallisce e rilegge l'elenco. */
   const esegui = async (azione: () => Promise<Esito>, ok?: string) => {
@@ -95,6 +97,13 @@ export default function SerieAccessoriImpostazioni() {
           <h2 className="font-semibold">Serie attive</h2>
           <Button size="sm" className="min-h-11 gap-1" onClick={() => { setCercaSerie(''); setSceltaSerie(true) }}><Plus className="size-4" />Attiva serie</Button>
         </div>
+        <button type="button" className={`flex min-h-14 w-full items-center gap-2 rounded-lg border border-dashed px-3 text-left ${serieSel === 'generici' ? 'border-primary bg-primary/5' : ''}`}
+          onClick={() => { setSerieSel('generici'); setCartellaSel(null) }}>
+          <Folder className="size-4 shrink-0 text-amber-600" />
+          <span className="min-w-0 flex-1"><b className="block">Generici</b><span className="block text-xs text-muted-foreground">Kit e accessori per tutte le serie</span></span>
+          <span className="text-xs text-muted-foreground">{(elenco?.cartelle ?? []).filter(c => c.serieFpId === null).length} cartelle</span>
+          <ChevronRight className="size-4 text-muted-foreground" />
+        </button>
         {attive.length === 0 && <p className="text-sm text-muted-foreground">Nessuna serie attiva: nell&apos;editor non ci sarà niente da scegliere.</p>}
         {attive.map((s, i) => (
           <div key={s.fpId} className={`flex items-center gap-1 rounded-lg border ${s.fpId === serieSel ? 'border-primary bg-primary/5' : ''}`}>
@@ -121,11 +130,11 @@ export default function SerieAccessoriImpostazioni() {
           <>
             <div className="flex items-center gap-2">
               <Button variant="outline" size="icon" className="size-11 md:hidden" aria-label="Indietro" onClick={() => setSerieSel(null)}><ArrowLeft className="size-4" /></Button>
-              <h2 className="font-semibold">Cartelle di {nomeSerieSel}</h2>
+              <h2 className="font-semibold">{titoloCartelle}</h2>
             </div>
             <form className="flex gap-2" onSubmit={e => {
               e.preventDefault()
-              void esegui(() => creaCartella(serieSel, nuovaCartella), 'Cartella creata').then(ok => ok && setNuovaCartella(''))
+              void esegui(() => creaCartella(serieCartelle, nuovaCartella), 'Cartella creata').then(ok => ok && setNuovaCartella(''))
             }}>
               <Input className="min-h-11 flex-1" placeholder="Nuova cartella (es. Maniglie)" value={nuovaCartella} onChange={e => setNuovaCartella(e.target.value)} />
               <Button type="submit" className="min-h-11 gap-1" disabled={occupato || !nuovaCartella.trim()}><Plus className="size-4" />Crea</Button>
