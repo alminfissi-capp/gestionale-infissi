@@ -26,7 +26,7 @@ export default function DialogAccessoriCartelle({ aperto, onChiudi, gruppi, onAg
       <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>Aggiungi accessorio</DialogTitle>
-          <DialogDescription>Accessori delle cartelle delle serie scelte. Tocca per aggiungere: toccando di nuovo la quantità sale.</DialogDescription>
+          <DialogDescription>Accessori delle cartelle generiche e di quelle delle serie scelte. Tocca per aggiungere: toccando di nuovo la quantità sale.</DialogDescription>
         </DialogHeader>
         <div className="relative">
           <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
@@ -35,7 +35,7 @@ export default function DialogAccessoriCartelle({ aperto, onChiudi, gruppi, onAg
         <div className="max-h-[55dvh] space-y-3 overflow-y-auto">
           {elenco.length === 0 && <p className="text-sm text-muted-foreground">{testo.trim() ? 'Nessun accessorio trovato nelle cartelle.' : 'Le cartelle delle serie scelte sono vuote.'}</p>}
           {elenco.map(g => (
-            <div key={g.serieFpId} className="space-y-2">
+            <div key={g.serieFpId ?? 'generici'} className="space-y-2">
               <p className="text-sm font-semibold">{g.nomeSerie}</p>
               {g.cartelle.map(c => (
                 <div key={c.id} className="space-y-1">

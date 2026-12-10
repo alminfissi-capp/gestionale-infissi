@@ -23,18 +23,22 @@ export function serieDaMostrare(elenco: ElencoSerieAccessori, serieVoce: number[
  * Accessori delle cartelle delle serie accese, serie > cartella > voci. Con un testo restano
  * solo le voci che lo contengono (codice o descrizione) e le cartelle con almeno una voce.
  */
+export const NOME_GENERICI = 'Generici (tutte le serie)'
+
 export function accessoriPerSerie(elenco: ElencoSerieAccessori, serieAccese: number[], testo: string, nomi: NomiSerie): GruppoAccessori[] {
   const accese = new Set(serieAccese)
   const q = testo.trim().toLowerCase()
   const trova = (s: string | null) => (s ?? '').toLowerCase().includes(q)
-  return ordineSerie(elenco, serieAccese)
-    .filter(s => accese.has(s.fpId))
-    .map(({ fpId }) => ({
-      serieFpId: fpId,
-      nomeSerie: nomi.get(fpId)?.nome ?? `Serie ${fpId}`,
-      cartelle: elenco.cartelle.filter(c => c.serieFpId === fpId).sort(perOrdine)
-        .map(c => ({ id: c.id, nome: c.nome, voci: [...c.voci].sort(perOrdine).filter(v => !q || trova(v.codice) || trova(v.descrizione)) }))
-        .filter(c => !q || c.voci.length > 0),
-    }))
-    .filter(g => g.cartelle.length > 0)
+  const gruppo = (serieFpId: number | null, nomeSerie: string): GruppoAccessori => ({
+    serieFpId,
+    nomeSerie,
+    cartelle: elenco.cartelle.filter(c => c.serieFpId === serieFpId).sort(perOrdine)
+      .map(c => ({ id: c.id, nome: c.nome, voci: [...c.voci].sort(perOrdine).filter(v => !q || trova(v.codice) || trova(v.descrizione)) }))
+      .filter(c => !q || c.voci.length > 0),
+  })
+  // Le cartelle generiche valgono per tutte le serie: sempre, per prime
+  return [
+    gruppo(null, NOME_GENERICI),
+    ...ordineSerie(elenco, serieAccese).filter(s => accese.has(s.fpId)).map(({ fpId }) => gruppo(fpId, nomi.get(fpId)?.nome ?? `Serie ${fpId}`)),
+  ].filter(g => g.cartelle.length > 0)
 }
