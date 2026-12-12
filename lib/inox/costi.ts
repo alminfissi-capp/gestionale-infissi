@@ -64,3 +64,10 @@ export function descrizioneSchema(progetto: ProgettoInox): string {
 export function tipologiaRiga(progetto: ProgettoInox): string {
   return `Vetrina inox ${descrizioneSchema(progetto)} ${Math.round(progetto.frame.L)}x${Math.round(progetto.frame.H)}`
 }
+
+/** Barre intere per codice profilo ("40x40x2|sat"), sommate su una o piu' vetrine: per RiepilogoCosti */
+export function barreVetrina(...calcoli: CalcInox[]): { codice: string; barre: number }[] {
+  const m = new Map<string, number>()
+  for (const c of calcoli) for (const o of c.prof) m.set(`${o.k}|${o.f}`, (m.get(`${o.k}|${o.f}`) ?? 0) + o.bars.length)
+  return [...m].map(([codice, barre]) => ({ codice, barre }))
+}

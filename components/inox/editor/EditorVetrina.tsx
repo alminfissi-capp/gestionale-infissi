@@ -17,6 +17,7 @@ import CampoNumero from './CampoNumero'
 import PassoForma from './PassoForma'
 import PassoTubi from './PassoTubi'
 import PassoVetri from './PassoVetri'
+import PassoCosti from './PassoCosti'
 import { useVetrina, type StatoSalvataggio } from './useVetrina'
 
 const PASSI = [
@@ -92,7 +93,7 @@ export default function EditorVetrina({ vetrina, progettoId, progettoNome, listi
         {passo === 'forma' && <PassoForma v={v} selC={selC} onSeleziona={setSelC} />}
         {passo === 'tubi' && <PassoTubi v={v} />}
         {passo === 'vetri' && <PassoVetri v={v} listino={listino} />}
-        {passo === 'costi' && <p className="text-muted-foreground">In costruzione.</p>}
+        {passo === 'costi' && <PassoCosti v={v} profilo={profilo} />}
       </div>
 
       <div className="sticky bottom-0 z-20 border-t bg-white/95 p-3 backdrop-blur">

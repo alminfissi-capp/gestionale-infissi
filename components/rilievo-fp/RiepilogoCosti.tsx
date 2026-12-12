@@ -2,11 +2,11 @@
 
 // Riepilogo dei costi del rilievo: come si compone il prezzo totale (materiali per gruppo,
 // manodopera per fase, spese generali, utile, provvigione, spese varie, extra), con il peso
-// di ogni parte sul totale e l'aliquota applicata. Dati: il calcolo salvato del rilievo.
+// di ogni parte sul totale e l'aliquota applicata. Dati: il calcolo salvato del rilievo, oppure
+// le vetrine inox (stessa forma di voce, spec 2026-12-12).
 import { useMemo, type ReactNode } from 'react'
 import { formatEuro } from '@/lib/pricing'
-import type { CalcoloRilievo } from '@/actions/calcolo-fp'
-import { FASI, GRUPPI_MATERIALE, SPESE_VARIE, riepilogoCosti, type GruppoMateriale, type SpesaVaria } from '@/lib/fppro/calcolo/riepilogo-costi'
+import { FASI, GRUPPI_MATERIALE, SPESE_VARIE, riepilogoCosti, type GruppoMateriale, type SpesaVaria, type VoceDaRiepilogare } from '@/lib/fppro/calcolo/riepilogo-costi'
 import type { OreVoce } from '@/lib/fppro/calcolo/tipi'
 
 const NOMI_GRUPPI: Record<GruppoMateriale, string> = { profili: 'Profili (barre)', accessori: 'Accessori', vetri: 'Vetri', pannelli: 'Pannelli e riempimenti' }
@@ -52,9 +52,13 @@ function Riga({ nome, importo, totale, nota, livello = 0, forte = false, colore,
   )
 }
 
-export default function RiepilogoCosti({ calcolo }: { calcolo: CalcoloRilievo }) {
-  const r = useMemo(() => riepilogoCosti(calcolo.voci), [calcolo.voci])
-  const barre = useMemo(() => new Map((calcolo.barre ?? []).map(b => [b.codice, b.barre])), [calcolo.barre])
+export default function RiepilogoCosti({ voci, barre: barreVoci }: {
+  voci: VoceDaRiepilogare[]
+  /** Barre intere per codice profilo; assente nei calcoli vecchi */
+  barre?: { codice: string; barre: number }[]
+}) {
+  const r = useMemo(() => riepilogoCosti(voci), [voci])
+  const barre = useMemo(() => new Map((barreVoci ?? []).map(b => [b.codice, b.barre])), [barreVoci])
   const T = r.imponibile
   const prima = r.costoIndustriale + r.utile + r.provvigione
 
@@ -68,7 +72,7 @@ export default function RiepilogoCosti({ calcolo }: { calcolo: CalcoloRilievo })
     { chiave: 'extra', nome: 'Extra', valore: r.extra },
   ] as const
 
-  if (calcolo.voci.length === 0) return <p className="text-sm text-muted-foreground">Nessuna voce calcolata.</p>
+  if (voci.length === 0) return <p className="text-sm text-muted-foreground">Nessuna voce calcolata.</p>
 
   return (
     <div className="space-y-4">
@@ -158,7 +162,7 @@ export default function RiepilogoCosti({ calcolo }: { calcolo: CalcoloRilievo })
         </table>
       </div>
 
-      {(!r.fasi || !r.speseVarie || !calcolo.barre) && (
+      {(!r.fasi || !r.speseVarie || !barreVoci) && (
         <p className="text-xs text-amber-700">Calcolo fatto prima di questo riepilogo: premi Ricalcola per vedere manodopera per fase, spese varie una per una e numero di barre.</p>
       )}
     </div>

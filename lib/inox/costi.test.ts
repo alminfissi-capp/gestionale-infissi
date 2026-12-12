@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { InoxEngine as E } from '@/lib/inox/motore'
-import { calcolaVetrina, descrizioneSchema, profiloConPercentuali, tipologiaRiga } from '@/lib/inox/costi'
+import { barreVetrina, calcolaVetrina, descrizioneSchema, profiloConPercentuali, tipologiaRiga } from '@/lib/inox/costi'
 import type { ProfiloCalcolo } from '@/lib/fppro/calcolo/tipi'
 
 const profilo: ProfiloCalcolo = {
@@ -71,5 +71,19 @@ describe('profiloConPercentuali', () => {
   it('le percentuali del progetto sostituiscono quelle del profilo', () => {
     expect(profiloConPercentuali(profilo, { utile: 0.35 }).utile).toBe(0.35)
     expect(profiloConPercentuali(profilo, null)).toEqual(profilo)
+  })
+})
+
+describe('barreVetrina', () => {
+  it('barre intere per codice profilo, come le righe dei materiali', () => {
+    const r = calcolaVetrina(E.defaultProject(), null, profilo)
+    const b = barreVetrina(r.calc)
+    expect(b.reduce((s, x) => s + x.barre, 0)).toBe(15)
+    for (const x of b) expect(r.voce.righe.some(riga => riga.codice === x.codice)).toBe(true)
+  })
+  it('stesso codice in piu vetrine: le barre si sommano', () => {
+    const r = calcolaVetrina(E.defaultProject(), null, profilo)
+    const b = barreVetrina(r.calc, r.calc)
+    expect(b.reduce((s, x) => s + x.barre, 0)).toBe(30)
   })
 })

@@ -15,7 +15,8 @@ import {
   aggiornaPrezziDalListino, aggiornaProgettoInox, creaVetrina, duplicaVetrina, eliminaProgettoInox, eliminaVetrina,
 } from '@/actions/inox'
 import type { ProfiloCalcoloFp } from '@/actions/calcolo-fp'
-import { calcolaVetrina, descrizioneSchema } from '@/lib/inox/costi'
+import { barreVetrina, calcolaVetrina, descrizioneSchema } from '@/lib/inox/costi'
+import RiepilogoCosti from '@/components/rilievo-fp/RiepilogoCosti'
 import { nomeCliente } from '@/lib/inox/cliente'
 import { InoxEngine as E } from '@/lib/inox/motore'
 import { formatEuro } from '@/lib/pricing'
@@ -33,11 +34,9 @@ export interface PropsSchedaProgetto {
   profilo: ProfiloCalcolo | null
   /** Pulsanti in piu' (trasferimento, documenti officina) */
   azioni?: React.ReactNode
-  /** Riepilogo costi del progetto */
-  riepilogo?: React.ReactNode
 }
 
-export default function SchedaProgettoInox({ progetto, vetrine, profili, profilo, azioni, riepilogo }: PropsSchedaProgetto) {
+export default function SchedaProgettoInox({ progetto, vetrine, profili, profilo, azioni }: PropsSchedaProgetto) {
   const router = useRouter()
   const [inCorso, setInCorso] = useState<string | null>(null)
   const [nome, setNome] = useState(progetto.nome)
@@ -45,6 +44,14 @@ export default function SchedaProgettoInox({ progetto, vetrine, profili, profilo
   const [percentuali, setPercentuali] = useState(false)
 
   const calcoli = useMemo(() => new Map(vetrine.map(v => [v.id, profilo ? calcolaVetrina(v.progetto, v.minuti, profilo) : null])), [vetrine, profilo])
+  const vociRiepilogo = useMemo(() => vetrine.flatMap(v => {
+    const c = calcoli.get(v.id)
+    if (!c) return []
+    const p = E.migrate(v.progetto)
+    return [{ quantita: v.quantita, larghezza: p.frame.L, altezza: p.frame.H, calcolo: c.voce }]
+  }), [vetrine, calcoli])
+  // Barre del progetto: ogni vetrina per la sua quantita' (barre ottimizzate vetrina per vetrina)
+  const barre = useMemo(() => barreVetrina(...vetrine.flatMap(v => { const c = calcoli.get(v.id); return c ? Array<typeof c.calc>(v.quantita).fill(c.calc) : [] })), [vetrine, calcoli])
   const totale = vetrine.reduce((s, v) => s + (calcoli.get(v.id)?.voce.prezzo.imponibile ?? 0) * v.quantita, 0)
 
   const esegui = async (chiave: string, fn: () => Promise<{ errore: string } | object>, ok?: string) => {
@@ -134,7 +141,12 @@ export default function SchedaProgettoInox({ progetto, vetrine, profili, profilo
       </div>
 
       {azioni && <div className="flex flex-wrap gap-2">{azioni}</div>}
-      {riepilogo}
+      {vociRiepilogo.length > 0 && (
+        <details className="rounded-xl border bg-white p-4">
+          <summary className="cursor-pointer font-semibold">Riepilogo costi del progetto</summary>
+          <div className="mt-3"><RiepilogoCosti voci={vociRiepilogo} barre={barre} /></div>
+        </details>
+      )}
 
       <div className="border-t pt-4">
         <Button variant="ghost" className="text-destructive" onClick={async () => {

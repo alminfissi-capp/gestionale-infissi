@@ -336,7 +336,7 @@ export default function CalcoloRilievo({ rilievoId, dati }: { rilievoId: string;
               <Button key={k} type="button" size="sm" variant={vista === k ? 'default' : 'ghost'} onClick={() => setVista(k)}>{testo}</Button>
             ))}
           </div>
-          {vista === 'costi' && <RiepilogoCosti calcolo={calcolo} />}
+          {vista === 'costi' && <RiepilogoCosti voci={calcolo.voci} barre={calcolo.barre} />}
           {vista === 'voci' && <>
           <div className="overflow-x-auto rounded-md border">
             <table className="w-full min-w-[720px] text-sm">
