@@ -1,5 +1,5 @@
 // Tipi delle vetrine inox (spec docs/superpowers/specs/2026-12-12-vetrine-inox-design.md).
-import type { Accessorio, PrezziProgetto, ProgettoInox, TaglioBarre } from '@/lib/inox/motore'
+import type { Accessorio, Finitura, ModoAccessorio, PrezziProgetto, ProgettoInox, TaglioBarre } from '@/lib/inox/motore'
 import type { CalcoloVoce } from '@/lib/fppro/calcolo/voce'
 import type { OreVoce, PercentualiCalcolo } from '@/lib/fppro/calcolo/tipi'
 import type { ClienteSnapshotRilievo } from '@/types/rilievo-veloce'
@@ -11,6 +11,41 @@ export interface ListinoInox {
   vetri: Record<string, number>
   acc: Accessorio[]
   cut: TaglioBarre
+  /** Spessore (mm) per tipo di vetro, dall'archivio; assente nei listini fatti prima dell'archivio */
+  spessori?: Record<string, number>
+}
+
+export type TipoArticoloInox = 'profilo' | 'accessorio' | 'vetro'
+export type StatoCodice = 'proposto' | 'confermato'
+
+/** Riga dell'archivio inox (tabella inox_articoli, spec 2026-12-13) */
+export interface ArticoloInox {
+  id: string
+  tipo: TipoArticoloInox
+  /** Codice articolo mostrato (anche senza ESP) */
+  codice: string | null
+  /** Collegamento al catalogo ESP (catalogo_articoli.codice) */
+  codice_esp: string | null
+  reparto_esp: number | null
+  stato_codice: StatoCodice | null
+  /** Solo profili: chiave del catalogo del motore ("40x40x2") e finitura */
+  tubo: string | null
+  finitura: Finitura | null
+  descrizione: string
+  immagine_url: string | null
+  um_esp: string | null
+  lunghezza_barra_mm: number | null
+  prezzo_esp: number | null
+  prezzo_at: string | null
+  prezzo_errore: boolean
+  /** Vince sul prezzo ESP; unico prezzo delle righe senza codice */
+  costo_manuale: number | null
+  /** Solo vetri (mm) */
+  spessore: number | null
+  /** Solo accessori: quantita' e "per" di partenza */
+  q: number | null
+  m: ModoAccessorio | null
+  ordine: number
 }
 
 /** Minuti di manodopera per fase, scritti a mano (stesse fasi dei rilievi FP) */
