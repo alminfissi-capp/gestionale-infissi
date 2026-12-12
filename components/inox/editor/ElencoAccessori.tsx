@@ -1,6 +1,6 @@
 'use client'
 
-// Accessori della vetrina (Fase 1): usa/non usa, descrizione, quantità, "per", prezzo; aggiunta dal listino.
+// Accessori della vetrina (Fase 1): usa/non usa, descrizione, quantità, "per", prezzo; aggiunta dall'archivio.
 import { useState } from 'react'
 import { Plus, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -43,9 +43,10 @@ export default function ElencoAccessori({ v, listino }: { v: Vetrina; listino: L
         </div>
       ))}
       <div className="flex flex-wrap gap-2 border-t pt-3">
-        <select className="h-11 min-w-0 flex-1 rounded-md border bg-background px-2 text-base" value={dalListino} aria-label="Accessorio dal listino"
+        <select className="h-11 min-w-0 flex-1 rounded-md border bg-background px-2 text-base" value={dalListino} aria-label="Accessorio dall'archivio"
           onChange={e => setDalListino(e.target.value)}>
           <option value="">Riga vuota</option>
+          {listino.acc.length > 0 && <option disabled>— dall&apos;archivio —</option>}
           {listino.acc.map((a, i) => <option key={i} value={String(i)}>{a.c ? `${a.c} – ` : ''}{a.d}</option>)}
         </select>
         <Button variant="outline" className="h-11" onClick={() => {

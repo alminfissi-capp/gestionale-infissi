@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { InoxEngine as E, type ProgettoInox } from '@/lib/inox/motore'
-import { applicaListino, listinoIniziale, nuovaVetrina } from '@/lib/inox/listino'
+import { applicaListino, listinoIniziale, nuovaVetrina, spessoreVetro, tipiVetro } from '@/lib/inox/listino'
 
 describe('listino inox', () => {
   it('applicaListino cambia prezzi e vetri e lascia forma e sezioni', () => {
@@ -42,5 +42,31 @@ describe('applicaListino: correzioni della revisione', () => {
     const q = applicaListino({ frame: { L: 1000 } } as unknown as ProgettoInox, listinoIniziale())
     expect(q.frame.L).toBe(1000)
     expect(q.glass.A.p).toBe(48)
+  })
+})
+
+describe("vetri dall'archivio", () => {
+  const conArchivio = () => ({ ...listinoIniziale(), vetri: { 'Stratificato 66.2': 60 }, spessori: { 'Stratificato 66.2': 12.76 } })
+  it('applicaListino con spessori imposta lo spessore del vetro scelto', () => {
+    const p = E.defaultProject()
+    p.glass.A.type = 'Stratificato 66.2'
+    const q = applicaListino(p, conArchivio())
+    expect(q.glass.A.t).toBe(12.76)
+    expect(q.glass.A.p).toBe(60)
+  })
+  it('senza spessori (listino di prima) lo spessore resta', () => {
+    const p = E.defaultProject()
+    const t = p.glass.A.t
+    expect(applicaListino(p, listinoIniziale()).glass.A.t).toBe(t)
+  })
+  it("tipi: quelli dell'archivio, più il tipo attuale se manca, più Altro", () => {
+    expect(tipiVetro(conArchivio(), ['Vecchio 33.1'])).toEqual(['Stratificato 66.2', 'Vecchio 33.1', 'Altro'])
+    expect(tipiVetro(conArchivio(), ['Altro', 'Stratificato 66.2'])).toEqual(['Stratificato 66.2', 'Altro'])
+  })
+  it('spessore: archivio, poi motore, poi nessuno', () => {
+    expect(spessoreVetro(conArchivio(), 'Stratificato 66.2')).toBe(12.76)
+    const [nome, t] = E.GLASS.find(g => g[1])!
+    expect(spessoreVetro(listinoIniziale(), nome)).toBe(t)
+    expect(spessoreVetro(listinoIniziale(), 'Inventato')).toBeNull()
   })
 })

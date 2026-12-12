@@ -1,8 +1,9 @@
 'use client'
 
-// Vetro delle ante e dei fissi (Fase 1): tipo, €/m² dal listino del progetto, spessore se «Altro».
+// Vetro delle ante e dei fissi (Fase 1): tipi, €/m² e spessori dall'archivio (copia nel progetto), spessore a mano se non si sa.
 // Cambiare tipo ricentra il vetro nei nodi, come il programma originale.
 import { InoxEngine as E } from '@/lib/inox/motore'
+import { spessoreVetro, tipiVetro } from '@/lib/inox/listino'
 import type { ListinoInox } from '@/types/inox'
 import CampoNumero from './CampoNumero'
 import type { Vetrina } from './useVetrina'
@@ -11,14 +12,14 @@ const { f0, eur } = E.util
 
 export default function SceltaVetri({ v, listino }: { v: Vetrina; listino: ListinoInox }) {
   const { p, calc, modifica } = v
+  const tipi = tipiVetro(listino, [p.glass.A.type, p.glass.F.type])
   const sceltaVetro = (kind: 'A' | 'F', nome: string) => {
-    const g = E.GLASS.find(x => x[0] === nome)
-    if (!g) return
     modifica(q => {
       const G = q.glass[kind]
-      G.type = g[0]
-      if (g[1]) G.t = g[1]
-      const prezzo = listino.vetri[g[0]]
+      G.type = nome
+      const t = spessoreVetro(listino, nome)
+      if (t !== null) G.t = t
+      const prezzo = listino.vetri[nome]
       if (typeof prezzo === 'number' && Number.isFinite(prezzo)) G.p = prezzo
       for (const id of kind === 'A' ? (['TA'] as const) : (['TF', 'MF'] as const)) E.centerGlass(q, id)
     })
@@ -36,12 +37,12 @@ export default function SceltaVetri({ v, listino }: { v: Vetrina; listino: Listi
               <label className="grid gap-1 text-sm text-muted-foreground">
                 Tipo
                 <select className="h-11 rounded-md border bg-background px-2 text-base text-foreground"
-                  value={E.GLASS.some(g => g[0] === G.type) ? G.type : 'Altro'} onChange={e => sceltaVetro(kind, e.target.value)}>
-                  {E.GLASS.map(([nome]) => <option key={nome} value={nome}>{nome}</option>)}
+                  value={tipi.includes(G.type) ? G.type : 'Altro'} onChange={e => sceltaVetro(kind, e.target.value)}>
+                  {tipi.map(nome => <option key={nome} value={nome}>{nome}</option>)}
                 </select>
               </label>
               <CampoNumero nonNegativo etichetta="€ al m²" passo="0.01" valore={G.p} onConferma={n => modifica(q => { q.glass[kind].p = n ?? 0 })} />
-              {(G.type === 'Altro' || !E.GLASS.find(g => g[0] === G.type)?.[1]) && (
+              {(G.type === 'Altro' || spessoreVetro(listino, G.type) === null) && (
                 <CampoNumero nonNegativo etichetta="Spessore (mm)" passo="0.01" valore={G.t} onConferma={n => modifica(q => { q.glass[kind].t = n ?? 0 })} />
               )}
             </div>
