@@ -1,0 +1,58 @@
+import { describe, expect, it } from 'vitest'
+import { articoliDaListino, costoArticolo, impostazioniDaListino, listinoDaArchivio, overDaTenere } from '@/lib/inox/archivio'
+import { listinoIniziale } from '@/lib/inox/listino'
+import type { ArticoloInox } from '@/types/inox'
+
+const base = {
+  id: 'x', codice: null, codice_esp: null, reparto_esp: null, stato_codice: null, tubo: null, finitura: null, descrizione: '',
+  immagine_url: null, um_esp: null, lunghezza_barra_mm: null, prezzo_esp: null, prezzo_at: null, prezzo_errore: false,
+  costo_manuale: null, spessore: null, q: null, m: null, ordine: 0,
+} as Omit<ArticoloInox, 'tipo'>
+const prof = (o: Partial<ArticoloInox>) => ({ ...base, tipo: 'profilo', tubo: '40x40x2', finitura: 'sat', ...o }) as ArticoloInox
+const conId = (a: Omit<ArticoloInox, 'id'>[]) => a.map((x, i) => ({ ...x, id: String(i) }) as ArticoloInox)
+
+describe('costoArticolo', () => {
+  it('proposto = nessun prezzo; confermato = €/m; manuale vince', () => {
+    expect(costoArticolo(prof({ codice_esp: 'A', stato_codice: 'proposto', prezzo_esp: 48, um_esp: 'BR' }))).toBeNull()
+    expect(costoArticolo(prof({ codice_esp: 'A', stato_codice: 'confermato', prezzo_esp: 48, um_esp: 'BR', lunghezza_barra_mm: 6000 }))).toBe(8)
+    expect(costoArticolo(prof({ codice_esp: 'A', stato_codice: 'confermato', prezzo_esp: 48, um_esp: 'BR', costo_manuale: 9 }))).toBe(9)
+    expect(costoArticolo({ ...base, tipo: 'accessorio', codice_esp: 'C', stato_codice: 'confermato', prezzo_esp: 12.5 } as ArticoloInox)).toBe(12.5)
+    expect(costoArticolo({ ...base, tipo: 'accessorio', codice_esp: 'C', stato_codice: 'confermato', prezzo_esp: null } as ArticoloInox)).toBeNull()
+  })
+})
+
+describe('listinoDaArchivio', () => {
+  it('solo i prezzi buoni entrano; accessori, vetri e spessori', () => {
+    const l = listinoDaArchivio(impostazioniDaListino(listinoIniziale()), [
+      prof({ codice_esp: 'A', stato_codice: 'confermato', prezzo_esp: 48, um_esp: 'BR', lunghezza_barra_mm: 6000 }),
+      prof({ tubo: '20x20x2', codice_esp: 'B', stato_codice: 'proposto', prezzo_esp: 30, um_esp: 'BR' }),
+      { ...base, tipo: 'accessorio', descrizione: 'Cerniera', codice_esp: 'ACP 5007', stato_codice: 'confermato', prezzo_esp: 12.5, q: 2, m: 'a' } as ArticoloInox,
+      { ...base, tipo: 'vetro', descrizione: '55.1', spessore: 11.52, costo_manuale: 52 } as ArticoloInox,
+    ])
+    expect(l.prices.over).toEqual({ '40x40x2|sat': 8 })
+    expect(l.acc).toEqual([{ c: 'ACP 5007', d: 'Cerniera', q: 2, m: 'a', p: 12.5 }])
+    expect(l.vetri).toEqual({ '55.1': 52 })
+    expect(l.spessori).toEqual({ '55.1': 11.52 })
+    expect(l.prices.kg).toEqual(listinoIniziale().prices.kg)
+  })
+  it('dal listino di oggi e ritorno: stessi prezzi e codici', () => {
+    const vecchio = listinoIniziale()
+    vecchio.prices.over['40x40x2|sat'] = 9.8
+    const ritorno = listinoDaArchivio(impostazioniDaListino(vecchio), conId(articoliDaListino(vecchio)))
+    expect(ritorno.prices.over).toEqual(vecchio.prices.over)
+    expect(ritorno.acc.map(a => [a.c, a.d, a.q, a.m, a.p])).toEqual(vecchio.acc.map(a => [a.c, a.d, a.q, a.m, a.p]))
+    expect(ritorno.vetri).toEqual(vecchio.vetri)
+    expect(ritorno.cut).toEqual(vecchio.cut)
+    expect(ritorno.prices.gasket).toBe(vecchio.prices.gasket)
+  })
+  it('i codici del vecchio listino non diventano collegamenti ESP', () => {
+    const a = articoliDaListino(listinoIniziale())
+    expect(a.every(x => x.codice_esp === null && x.stato_codice === null)).toBe(true)
+  })
+})
+
+describe('overDaTenere', () => {
+  it('tiene solo i €/m scritti nella vetrina, non quelli venuti dal listino', () => {
+    expect(overDaTenere({ 'a|sat': 8, 'b|sat': 5 }, { 'a|sat': 8, 'b|sat': 6, 'c|sat': 7 })).toEqual({ 'b|sat': 6, 'c|sat': 7 })
+  })
+})
