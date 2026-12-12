@@ -9,10 +9,16 @@ import { requireAccesso } from '@/lib/permessi'
 import { selectAll } from '@/lib/supabase/paginate'
 import { intervalloPagina } from '@/lib/paginazione'
 import { applicaListino, listinoIniziale, nuovaVetrina } from '@/lib/inox/listino'
-import { calcolaVetrina, profiloConPercentuali } from '@/lib/inox/costi'
+import { calcolaVetrina, profiloConPercentuali, tipologiaRiga } from '@/lib/inox/costi'
+import { noteRigaInox } from '@/lib/inox/trasferimento'
+import { clienteDelRilievo } from '@/lib/fppro/calcolo/trasferimento'
+import { aggiungiRigheRilievoAPreventivo, createPreventivo } from '@/actions/preventivi'
+import { InoxEngine as E } from '@/lib/inox/motore'
+import sharp from 'sharp'
+import type { PreventivoInput } from '@/types/preventivo'
 import { nomeCliente } from '@/lib/inox/cliente'
 import type { ProfiloCalcolo, PercentualiCalcolo } from '@/lib/fppro/calcolo/tipi'
-import type { ListinoInox, MinutiFasi, ProgettoInoxRow, VetrinaInoxRow } from '@/types/inox'
+import type { ConfigInoxRiga, ListinoInox, MinutiFasi, ProgettoInoxRow, VetrinaInoxRow } from '@/types/inox'
 import type { ClienteSnapshotRilievo } from '@/types/rilievo-veloce'
 import type { ProgettoInox } from '@/lib/inox/motore'
 
@@ -326,5 +332,116 @@ export async function salvaVetrina(id: string, campi: Partial<{ progetto: Proget
     return { updated_at }
   } catch (e) {
     return { errore: messaggio(e, 'Vetrina non salvata') }
+  }
+}
+
+/* ---------------- trasferimento in Preventivi ---------------- */
+
+/** Preventivi che contengono gia' righe di questo progetto inox (per la finestra del trasferimento) */
+export async function getPreventiviConProgettoInox(progettoId: string): Esito<{ preventivi: string[] }> {
+  await requireAccesso('rilievo')
+  try {
+    const supabase = await createClient()
+    const orgId = await getOrgId()
+    const righe = await selectAll<{ preventivo_id: string }>((x, y) => supabase.from('articoli_preventivo').select('preventivo_id')
+      .eq('organization_id', orgId).eq('config_inox->>progettoId', progettoId).order('id').range(x, y))
+    return { preventivi: [...new Set(righe.map(r => r.preventivo_id))] }
+  } catch (e) {
+    return { errore: messaggio(e, 'Preventivi non disponibili') }
+  }
+}
+
+/**
+ * Ogni vetrina diventa una riga 'libera' del preventivo: disegno frontale, descrizione con schema
+ * e misure, note (posizione, vetri, tubolare, accessori), prezzo = imponibile ricalcolato QUI sul
+ * server (mai quello del browser), costi materiali/lavoro e config_inox per il Report interno.
+ * Senza destinazione crea un preventivo nuovo; con destinazione aggiunge (o sostituisce le righe
+ * gia' venute da questo progetto) come il trasferimento dei rilievi.
+ */
+export async function trasferisciInoxInPreventivi(
+  progettoId: string,
+  destinazione?: { preventivoId: string; sostituisci: boolean },
+): Esito<{ preventivoId: string; giaTrasferito: boolean }> {
+  await requireAccesso('rilievo')
+  await requireAccesso('preventivi', 'scrittura')
+  try {
+    const supabase = await createClient()
+    const orgId = await getOrgId()
+    const dati = await getProgettoInox(progettoId)
+    if ('errore' in dati) return dati
+    const { progetto, vetrine } = dati
+    if (vetrine.length === 0) return { errore: 'Aggiungi almeno una vetrina' }
+    if (progetto.config_prev_fp_id === null) return { errore: 'Scegli il profilo di calcolo del progetto' }
+    const base = (await profiliPer(supabase, orgId, [progetto.config_prev_fp_id])).get(progetto.config_prev_fp_id)
+    if (!base) return { errore: 'Profilo di calcolo non trovato: sincronizza FP PRO' }
+    const profilo = profiloConPercentuali(base, progetto.percentuali)
+
+    const { data: gia } = await supabase.from('articoli_preventivo').select('preventivo_id')
+      .eq('organization_id', orgId).eq('config_inox->>progettoId', progettoId).limit(1)
+    const giaTrasferito = (gia ?? []).length > 0
+
+    const cliente = nomeCliente(progetto.cliente_snapshot)
+    const disegnoPng = async (p: ProgettoInox): Promise<string | null> => {
+      try {
+        const png = await sharp(Buffer.from(E.svg.front(p, { print: 1 }))).flatten({ background: '#ffffff' }).png().toBuffer()
+        const percorso = `${orgId}/inox/${crypto.randomUUID()}.png`
+        const { error } = await supabase.storage.from('preventivi-allegati').upload(percorso, png, { contentType: 'image/png' })
+        if (error) throw new Error(error.message)
+        return supabase.storage.from('preventivi-allegati').getPublicUrl(percorso).data.publicUrl
+      } catch (e) {
+        // Il disegno e' un di piu': la riga si crea comunque.
+        console.warn('[trasferisciInoxInPreventivi] disegno non creato:', messaggio(e, ''))
+        return null
+      }
+    }
+
+    const articoli: PreventivoInput['articoli'] = []
+    for (const v of vetrine) {
+      const p = E.migrate(v.progetto)
+      p.cliente = cliente
+      const { voce } = calcolaVetrina(p, v.minuti, profilo)
+      const pu = Math.round(voce.prezzo.imponibile * 100) / 100
+      const config: ConfigInoxRiga = { progettoId, vetrinaId: v.id, progetto: p, minuti: v.minuti, calcolo: voce }
+      articoli.push({
+        tipo: 'libera', listino_id: null, listino_libero_id: null, prodotto_id: null, accessori_selezionati: null,
+        accessori_griglia: null, tipologia: tipologiaRiga(p), categoria_nome: null,
+        larghezza_mm: null, altezza_mm: null, larghezza_listino_mm: null, altezza_listino_mm: null, misura_arrotondata: false,
+        finitura_nome: null, finitura_aumento: 0, finitura_aumento_euro: 0, note: noteRigaInox(p, v.posizione) || null,
+        immagine_url: await disegnoPng(p), quantita: v.quantita, prezzo_base: null, prezzo_unitario: pu,
+        sconto_articolo: 0, prezzo_totale_riga: pu * v.quantita,
+        costo_acquisto_unitario: Math.round(voce.materiali * 100) / 100,
+        costo_posa: Math.round(voce.prezzo.costoLavoro * 100) / 100,
+        aliquota_iva: null, ordine: 0, bypass_calcolo: false, costo_prodotto_bypass: null, modalita_prezzo_bypass: null,
+        percentuale_utile_bypass: null, omaggio: false,
+        config_inox: config as unknown as Record<string, unknown>,
+      })
+    }
+
+    if (destinazione) {
+      await aggiungiRigheRilievoAPreventivo(destinazione.preventivoId, articoli, destinazione.sostituisci ? { progettoInoxId: progettoId } : null)
+      return { preventivoId: destinazione.preventivoId, giaTrasferito }
+    }
+
+    // Cliente: quello del preventivo gia' fatto da questo progetto, poi l'anagrafica (come i rilievi)
+    let clienteId: string | null = null
+    if (giaTrasferito) {
+      const { data: prev } = await supabase.from('preventivi').select('cliente_id').eq('organization_id', orgId)
+        .eq('id', (gia ?? [])[0].preventivo_id as string).maybeSingle()
+      clienteId = (prev?.cliente_id as string | null) ?? null
+    }
+    const snap = progetto.cliente_snapshot
+    if (!clienteId) {
+      const clienti = await selectAll<{ id: string; tipo: 'privato' | 'azienda' | null; ragione_sociale: string | null; nome: string | null; cognome: string | null; telefono: string | null }>((a, b) =>
+        supabase.from('clienti').select('id, tipo, ragione_sociale, nome, cognome, telefono').eq('organization_id', orgId).order('id').range(a, b))
+      clienteId = clienteDelRilievo(snap, clienti)
+    }
+    const clienteSnapshot = { ...snap, cf_piva: snap.cf_piva ?? null }
+    delete clienteSnapshot.clienteId
+    const { id } = await createPreventivo({
+      clienteId, clienteSnapshot, numero: '', articoli, scontoGlobale: 0, scontoImportoFisso: null, mostraSconto: false, note: '',
+    })
+    return { preventivoId: id, giaTrasferito }
+  } catch (e) {
+    return { errore: messaggio(e, 'Trasferimento non riuscito') }
   }
 }

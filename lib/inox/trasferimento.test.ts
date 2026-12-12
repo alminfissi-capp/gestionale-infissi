@@ -20,3 +20,28 @@ describe('righeDaSostituire', () => {
     expect(righeDaSostituire(righe, null)).toEqual([])
   })
 })
+
+describe('noteRigaInox', () => {
+  it('posizione, vetri, tubolare e accessori usati', async () => {
+    const { InoxEngine: E } = await import('@/lib/inox/motore')
+    const { noteRigaInox } = await import('@/lib/inox/trasferimento')
+    const p = E.defaultProject()
+    p.acc[1].q = 0
+    const n = noteRigaInox(p, 'Ingresso').split('\n')
+    expect(n[0]).toBe('Posizione: Ingresso')
+    expect(n).toContain('Vetro ante: 55.1')
+    expect(n.some(r => r.startsWith('Vetro fissi'))).toBe(false) // nessun fisso nella porta 2 ante
+    expect(n).toContain('Tubolare: satinato e grezzo')
+    const acc = n.find(r => r.startsWith('Accessori: '))!
+    expect(acc).toContain('Cerniera inox a 2 ali da 140 a sfilare (402I-140)')
+    expect(acc).not.toContain('Catenaccio')
+  })
+  it('senza posizione e con fissi', async () => {
+    const { InoxEngine: E } = await import('@/lib/inox/motore')
+    const { noteRigaInox } = await import('@/lib/inox/trasferimento')
+    const p = E.defaultProject(); E.applyPreset(p, 'fpf')
+    const n = noteRigaInox(p, '  ').split('\n')
+    expect(n[0]).toBe('Vetro ante: 55.1')
+    expect(n).toContain('Vetro fissi: 55.1')
+  })
+})

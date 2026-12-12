@@ -28,7 +28,7 @@ const ETICHETTE: Record<GruppoPreventivo, string> = {
 const nome = (s: ClienteSnapshot) =>
   (s.tipo === 'azienda' ? s.ragione_sociale : [s.nome, s.cognome].filter(Boolean).join(' ')) || '—'
 
-export default function DialogTrasferimento({ aperta, onChiudi, cliente, daRilievo, inCorso, onScegli }: {
+export default function DialogTrasferimento({ aperta, onChiudi, cliente, daRilievo, inCorso, onScegli, origine = 'rilievo' }: {
   aperta: boolean
   onChiudi: () => void
   cliente: ClienteSnapshotRilievo
@@ -37,7 +37,10 @@ export default function DialogTrasferimento({ aperta, onChiudi, cliente, daRilie
   inCorso: boolean
   /** null = preventivo nuovo */
   onScegli: (scelta: SceltaTrasferimento) => void
+  /** Da dove arrivano le voci: cambia solo i testi */
+  origine?: 'rilievo' | 'progetto inox'
 }) {
+  const daQui = origine === 'rilievo' ? 'di questo rilievo' : 'di questo progetto inox'
   const [preventivi, setPreventivi] = useState<PreventivoLite[] | null>(null)
   const [testo, setTesto] = useState('')
   const [doppio, setDoppio] = useState<PreventivoLite | null>(null)
@@ -97,7 +100,7 @@ export default function DialogTrasferimento({ aperta, onChiudi, cliente, daRilie
                 return (
                   <div key={p.id}>
                     {(i === 0 || elenco[i - 1].gruppo !== p.gruppo) && (
-                      <p className="px-1 pb-1 pt-2 text-xs font-medium uppercase text-muted-foreground">{ETICHETTE[p.gruppo]}</p>
+                      <p className="px-1 pb-1 pt-2 text-xs font-medium uppercase text-muted-foreground">{p.gruppo === 'rilievo' && origine !== 'rilievo' ? "Contengono gia' questo progetto" : ETICHETTE[p.gruppo]}</p>
                     )}
                     <button type="button" disabled={bloccato || inCorso} onClick={() => scegli(p)}
                       className={`flex w-full items-center justify-between gap-3 rounded-md border px-3 py-2 text-left transition-colors ${
@@ -130,7 +133,7 @@ export default function DialogTrasferimento({ aperta, onChiudi, cliente, daRilie
           <DialogHeader>
             <DialogTitle>Voci già presenti</DialogTitle>
             <DialogDescription>
-              Il preventivo {doppio?.numero ?? ''} contiene già le voci di questo rilievo. Vuoi sostituirle con quelle
+              Il preventivo {doppio?.numero ?? ''} contiene già le voci {daQui}. Vuoi sostituirle con quelle
               ricalcolate o aggiungere le nuove in fondo?
             </DialogDescription>
           </DialogHeader>

@@ -7,12 +7,13 @@ import { useMemo, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
-import { Copy, Loader2, Pencil, Percent, Plus, RefreshCw, Trash2, User } from 'lucide-react'
+import { Copy, FileSignature, Loader2, Pencil, Percent, Plus, RefreshCw, Trash2, User } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import PulsanteIndietro from '@/components/layout/PulsanteIndietro'
 import {
   aggiornaPrezziDalListino, aggiornaProgettoInox, creaVetrina, duplicaVetrina, eliminaProgettoInox, eliminaVetrina,
+  getPreventiviConProgettoInox, trasferisciInoxInPreventivi,
 } from '@/actions/inox'
 import type { ProfiloCalcoloFp } from '@/actions/calcolo-fp'
 import { barreVetrina, calcolaVetrina, descrizioneSchema } from '@/lib/inox/costi'
@@ -25,6 +26,7 @@ import type { ProgettoInoxRow, VetrinaInoxRow } from '@/types/inox'
 import ClienteProgettoInox from './ClienteProgettoInox'
 import MiniaturaVetrina from './MiniaturaVetrina'
 import PercentualiProgetto from './PercentualiProgetto'
+import DialogTrasferimento, { type SceltaTrasferimento } from '@/components/rilievo-fp/DialogTrasferimento'
 
 export interface PropsSchedaProgetto {
   progetto: ProgettoInoxRow
@@ -42,6 +44,24 @@ export default function SchedaProgettoInox({ progetto, vetrine, profili, profilo
   const [nome, setNome] = useState(progetto.nome)
   const [cliente, setCliente] = useState(false)
   const [percentuali, setPercentuali] = useState(false)
+  const [trasferimento, setTrasferimento] = useState<string[] | null>(null)
+
+  const apriTrasferimento = async () => {
+    if (vetrine.length === 0) { toast.error('Aggiungi almeno una vetrina'); return }
+    if (!profilo) { toast.error('Scegli il profilo di calcolo del progetto'); return }
+    setInCorso('trasf')
+    const r = await getPreventiviConProgettoInox(progetto.id)
+    setInCorso(null)
+    setTrasferimento('errore' in r ? [] : r.preventivi)
+  }
+  const trasferisci = async (scelta: SceltaTrasferimento) => {
+    setInCorso('trasf')
+    const r = await trasferisciInoxInPreventivi(progetto.id, scelta ?? undefined)
+    setInCorso(null)
+    if ('errore' in r) { toast.error(r.errore); return }
+    toast.success(scelta ? 'Vetrine aggiunte al preventivo' : 'Preventivo creato')
+    router.push(`/preventivi/${r.preventivoId}`)
+  }
 
   const calcoli = useMemo(() => new Map(vetrine.map(v => [v.id, profilo ? calcolaVetrina(v.progetto, v.minuti, profilo) : null])), [vetrine, profilo])
   const vociRiepilogo = useMemo(() => vetrine.flatMap(v => {
@@ -140,7 +160,12 @@ export default function SchedaProgettoInox({ progetto, vetrine, profili, profilo
         )}
       </div>
 
-      {azioni && <div className="flex flex-wrap gap-2">{azioni}</div>}
+      <div className="flex flex-wrap gap-2">
+        <Button className="h-11" onClick={() => void apriTrasferimento()} disabled={inCorso === 'trasf'}>
+          {inCorso === 'trasf' ? <Loader2 className="size-4 mr-1 animate-spin" /> : <FileSignature className="size-4 mr-1" />}Trasferisci in Preventivi
+        </Button>
+        {azioni}
+      </div>
       {vociRiepilogo.length > 0 && (
         <details className="rounded-xl border bg-white p-4">
           <summary className="cursor-pointer font-semibold">Riepilogo costi del progetto</summary>
@@ -157,6 +182,10 @@ export default function SchedaProgettoInox({ progetto, vetrine, profili, profilo
         }}><Trash2 className="size-4 mr-1" />Elimina progetto</Button>
       </div>
 
+      {trasferimento && (
+        <DialogTrasferimento aperta origine="progetto inox" cliente={progetto.cliente_snapshot} daRilievo={trasferimento} inCorso={inCorso === 'trasf'}
+          onChiudi={() => setTrasferimento(null)} onScegli={s => void trasferisci(s)} />
+      )}
       {cliente && (
         <ClienteProgettoInox aperto iniziale={progetto.cliente_snapshot} titolo="Cliente del progetto" conferma="Salva" onChiudi={() => setCliente(false)}
           onConferma={async c => { if (await esegui('cliente', () => aggiornaProgettoInox(progetto.id, { cliente_snapshot: c }))) setCliente(false) }} />
