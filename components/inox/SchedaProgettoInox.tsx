@@ -1,0 +1,158 @@
+'use client'
+
+// Scheda di un progetto inox: nome, cliente, profilo di calcolo e percentuali, vetrine con il loro
+// prezzo, totale del progetto. Il prezzo di ogni vetrina e' calcolato qui con lo stesso motore che
+// usa il trasferimento sul server (calcolaVetrina), quindi i due numeri coincidono.
+import { useMemo, useState } from 'react'
+import Link from 'next/link'
+import { useRouter } from 'next/navigation'
+import { toast } from 'sonner'
+import { Copy, Loader2, Pencil, Percent, Plus, RefreshCw, Trash2, User } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import PulsanteIndietro from '@/components/layout/PulsanteIndietro'
+import {
+  aggiornaPrezziDalListino, aggiornaProgettoInox, creaVetrina, duplicaVetrina, eliminaProgettoInox, eliminaVetrina,
+} from '@/actions/inox'
+import type { ProfiloCalcoloFp } from '@/actions/calcolo-fp'
+import { calcolaVetrina, descrizioneSchema } from '@/lib/inox/costi'
+import { nomeCliente } from '@/lib/inox/cliente'
+import { InoxEngine as E } from '@/lib/inox/motore'
+import { formatEuro } from '@/lib/pricing'
+import type { ProfiloCalcolo } from '@/lib/fppro/calcolo/tipi'
+import type { ProgettoInoxRow, VetrinaInoxRow } from '@/types/inox'
+import ClienteProgettoInox from './ClienteProgettoInox'
+import MiniaturaVetrina from './MiniaturaVetrina'
+import PercentualiProgetto from './PercentualiProgetto'
+
+export interface PropsSchedaProgetto {
+  progetto: ProgettoInoxRow
+  vetrine: VetrinaInoxRow[]
+  profili: ProfiloCalcoloFp[]
+  /** Profilo del progetto con le sue percentuali; null = FP PRO non sincronizzato */
+  profilo: ProfiloCalcolo | null
+  /** Pulsanti in piu' (trasferimento, documenti officina) */
+  azioni?: React.ReactNode
+  /** Riepilogo costi del progetto */
+  riepilogo?: React.ReactNode
+}
+
+export default function SchedaProgettoInox({ progetto, vetrine, profili, profilo, azioni, riepilogo }: PropsSchedaProgetto) {
+  const router = useRouter()
+  const [inCorso, setInCorso] = useState<string | null>(null)
+  const [nome, setNome] = useState(progetto.nome)
+  const [cliente, setCliente] = useState(false)
+  const [percentuali, setPercentuali] = useState(false)
+
+  const calcoli = useMemo(() => new Map(vetrine.map(v => [v.id, profilo ? calcolaVetrina(v.progetto, v.minuti, profilo) : null])), [vetrine, profilo])
+  const totale = vetrine.reduce((s, v) => s + (calcoli.get(v.id)?.voce.prezzo.imponibile ?? 0) * v.quantita, 0)
+
+  const esegui = async (chiave: string, fn: () => Promise<{ errore: string } | object>, ok?: string) => {
+    setInCorso(chiave)
+    const r = await fn()
+    setInCorso(null)
+    if ('errore' in r) { toast.error(r.errore as string); return false }
+    if (ok) toast.success(ok)
+    router.refresh()
+    return true
+  }
+
+  const profiloScelto = profili.find(p => p.fpId === progetto.config_prev_fp_id)
+
+  return (
+    <div className="mx-auto max-w-4xl space-y-5 p-4 sm:p-6">
+      <PulsanteIndietro fallback="/rilievo/inox" />
+
+      <div className="space-y-3 rounded-xl border bg-white p-4">
+        <div className="flex flex-wrap items-end gap-2">
+          <label className="grid flex-1 gap-1 text-sm text-muted-foreground">
+            Progetto
+            <Input className="h-11 text-lg font-semibold text-foreground" value={nome} onChange={e => setNome(e.target.value)}
+              onBlur={() => { if (nome.trim() !== progetto.nome) void esegui('nome', () => aggiornaProgettoInox(progetto.id, { nome })) }} />
+          </label>
+          <Button variant="outline" className="h-11" onClick={() => setCliente(true)}>
+            <User className="size-4 mr-1" />{nomeCliente(progetto.cliente_snapshot) || 'Scegli il cliente'}<Pencil className="size-3 ml-2 text-muted-foreground" />
+          </Button>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <label className="flex items-center gap-2 text-sm text-muted-foreground">
+            Profilo di calcolo
+            <select className="h-11 rounded-md border bg-background px-2 text-base text-foreground" value={progetto.config_prev_fp_id ?? ''}
+              onChange={e => void esegui('profilo', () => aggiornaProgettoInox(progetto.id, { config_prev_fp_id: e.target.value ? Number(e.target.value) : null }))}>
+              {progetto.config_prev_fp_id === null && <option value="">—</option>}
+              {profili.map(p => <option key={p.fpId} value={p.fpId}>{p.nome}</option>)}
+            </select>
+          </label>
+          <Button variant="outline" className="h-11" onClick={() => setPercentuali(true)} disabled={!profiloScelto}><Percent className="size-4 mr-1" />Percentuali</Button>
+          <Button variant="outline" className="h-11" disabled={inCorso === 'listino'}
+            onClick={() => { if (confirm('Ricopiare il listino inox attuale in questo progetto? I prezzi di tubi, vetri e accessori di tutte le vetrine verranno sostituiti.')) void esegui('listino', () => aggiornaPrezziDalListino(progetto.id), 'Prezzi aggiornati dal listino') }}>
+            {inCorso === 'listino' ? <Loader2 className="size-4 mr-1 animate-spin" /> : <RefreshCw className="size-4 mr-1" />}Aggiorna prezzi dal listino
+          </Button>
+        </div>
+        {!profilo && <p className="rounded-md border border-amber-300 bg-amber-50 p-2 text-sm text-amber-900">Profilo di calcolo non trovato: sincronizza FP PRO o scegline un altro. Senza profilo i prezzi restano a zero.</p>}
+      </div>
+
+      <div className="space-y-2">
+        <div className="flex items-center justify-between">
+          <h2 className="text-lg font-semibold">Vetrine</h2>
+          <Button className="h-11" disabled={inCorso === 'nuova'} onClick={async () => {
+            setInCorso('nuova')
+            const r = await creaVetrina(progetto.id)
+            setInCorso(null)
+            if ('errore' in r) toast.error(r.errore)
+            else router.push(`/rilievo/inox/${progetto.id}/vetrina/${r.id}`)
+          }}>{inCorso === 'nuova' ? <Loader2 className="size-4 mr-1 animate-spin" /> : <Plus className="size-4 mr-1" />}Nuova vetrina</Button>
+        </div>
+        {vetrine.length === 0 && <p className="rounded-xl border border-dashed p-8 text-center text-muted-foreground">Nessuna vetrina: premi «Nuova vetrina».</p>}
+        {vetrine.map(v => {
+          const c = calcoli.get(v.id)
+          const p = E.migrate(v.progetto)
+          return (
+            <div key={v.id} className="flex items-center gap-3 rounded-xl border bg-white p-3">
+              <Link href={`/rilievo/inox/${progetto.id}/vetrina/${v.id}`} className="flex min-w-0 flex-1 items-center gap-3">
+                <MiniaturaVetrina progetto={v.progetto} />
+                <div className="min-w-0">
+                  <p className="truncate font-semibold">{v.posizione || `Vetrina ${p.frame.L}×${p.frame.H}`}</p>
+                  <p className="truncate text-sm text-muted-foreground">{descrizioneSchema(p)} · {p.frame.L}×{p.frame.H} · q.tà {v.quantita}</p>
+                  {c && c.voce.avvisi.length > 0 && <p className="truncate text-xs text-amber-700">Da controllare: {c.voce.avvisi.length === 1 ? c.voce.avvisi[0] : `${c.voce.avvisi.length} avvisi`}</p>}
+                </div>
+              </Link>
+              <div className="shrink-0 text-right">
+                <p className="font-semibold tabular-nums">{formatEuro((c?.voce.prezzo.imponibile ?? 0) * v.quantita)}</p>
+                {v.quantita > 1 && <p className="text-xs text-muted-foreground tabular-nums">{formatEuro(c?.voce.prezzo.imponibile ?? 0)} cad.</p>}
+              </div>
+              <Button variant="ghost" size="icon" aria-label="Duplica" onClick={() => void esegui(`dup${v.id}`, () => duplicaVetrina(v.id))}><Copy className="size-4" /></Button>
+              <Button variant="ghost" size="icon" aria-label="Elimina" onClick={() => { if (confirm('Eliminare questa vetrina?')) void esegui(`del${v.id}`, () => eliminaVetrina(v.id)) }}><Trash2 className="size-4" /></Button>
+            </div>
+          )
+        })}
+        {vetrine.length > 0 && (
+          <div className="flex justify-end gap-3 pt-1 text-lg">
+            <span className="text-muted-foreground">Imponibile progetto</span><span className="font-bold tabular-nums">{formatEuro(totale)}</span>
+          </div>
+        )}
+      </div>
+
+      {azioni && <div className="flex flex-wrap gap-2">{azioni}</div>}
+      {riepilogo}
+
+      <div className="border-t pt-4">
+        <Button variant="ghost" className="text-destructive" onClick={async () => {
+          if (!confirm(`Eliminare il progetto «${progetto.nome}» con tutte le sue vetrine?`)) return
+          const r = await eliminaProgettoInox(progetto.id)
+          if ('errore' in r) toast.error(r.errore)
+          else router.push('/rilievo/inox')
+        }}><Trash2 className="size-4 mr-1" />Elimina progetto</Button>
+      </div>
+
+      {cliente && (
+        <ClienteProgettoInox aperto iniziale={progetto.cliente_snapshot} titolo="Cliente del progetto" conferma="Salva" onChiudi={() => setCliente(false)}
+          onConferma={async c => { if (await esegui('cliente', () => aggiornaProgettoInox(progetto.id, { cliente_snapshot: c }))) setCliente(false) }} />
+      )}
+      {percentuali && profiloScelto && (
+        <PercentualiProgetto aperta iniziali={progetto.percentuali ?? {}} profilo={profiloScelto.percentuali} inCorso={inCorso === 'perc'} onChiudi={() => setPercentuali(false)}
+          onSalva={async p => { if (await esegui('perc', () => aggiornaProgettoInox(progetto.id, { percentuali: p }), 'Percentuali salvate')) setPercentuali(false) }} />
+      )}
+    </div>
+  )
+}
