@@ -15,6 +15,7 @@ import Avvisi from './Avvisi'
 import Guarnizione from './Guarnizione'
 import VetroNodo from './VetroNodo'
 import { finituraGenerale, nodiDaMostrare } from '@/lib/inox/finitura'
+import { tastiAlDisegno } from '@/lib/inox/tasti'
 import type { Vetrina } from './useVetrina'
 
 const COLORI_RUOLO: Record<Ruolo, string> = { telaio: '#6d7f8d', anta: '#a9b5bf', fermavetro: '#d7dee3', montante: '#8794a0', riporto: '#e0a526' }
@@ -56,7 +57,7 @@ export default function FaseProgettazione({ v, avvisi }: { v: Vetrina; avvisi: s
   // Frecce (0,5 mm, Maiusc 5 mm) e Canc sul tubo scelto
   useEffect(() => {
     const tasti = (e: KeyboardEvent) => {
-      if (/INPUT|SELECT|TEXTAREA/.test((document.activeElement as HTMLElement | null)?.tagName ?? '')) return
+      if (!tastiAlDisegno((document.activeElement as HTMLElement | null)?.tagName)) return
       if (sel === null || !p.nodes[node].items.some(i => i.id === sel)) return
       const st = e.shiftKey ? 5 : 0.5
       const mv = ({ ArrowLeft: [-st, 0], ArrowRight: [st, 0], ArrowUp: [0, -st], ArrowDown: [0, st] } as Record<string, [number, number]>)[e.key]
@@ -81,6 +82,23 @@ export default function FaseProgettazione({ v, avvisi }: { v: Vetrina; avvisi: s
   const nome = (r: (typeof contatti)[number]['a']) => (r.glass ? 'vetro' : r.lab ?? '')
 
   const scelto = items.find(i => i.id === sel) ?? null
+  // Taglio, ruota, elimina, lato del riporto: nel pannello a destra e, sotto lg, anche nella riga del tubo
+  const comandiTubo = (it: (typeof items)[number]) => (
+    <div className="grid grid-cols-2 gap-2">
+      <select className="col-span-2 h-11 rounded-md border bg-background px-2 text-base" value={it.cut} aria-label="Taglio"
+        onChange={e => { const c = e.target.value as '45' | '90'; cambiaItem(it.id, x => { x.cut = c }) }}>
+        <option value="45">taglio 45°</option><option value="90">taglio 90°</option>
+      </select>
+      <Button variant="outline" className="h-11" onClick={() => cambiaItem(it.id, x => { x.rot = x.rot ? 0 : 1 }, true)}>Ruota</Button>
+      <Button variant="outline" className="h-11 text-destructive" onClick={() => { modifica(q => { q.nodes[node].items = q.nodes[node].items.filter(y => y.id !== it.id) }); setSel(null) }}>Elimina</Button>
+      {it.role === 'riporto' && (
+        <select className="col-span-2 h-11 rounded-md border bg-background px-2 text-base" value={it.side === 'DX' ? 'DX' : 'SX'} aria-label="Lato"
+          onChange={e => { const sd = e.target.value as 'SX' | 'DX'; cambiaItem(it.id, x => { x.side = sd }) }}>
+          <option value="SX">saldata all&apos;anta sinistra</option><option value="DX">saldata all&apos;anta destra</option>
+        </select>
+      )}
+    </div>
+  )
 
   return (
     // Da xl tre colonne (sezioni | nodo | tubo scelto); tra lg e xl, con la barra laterale aperta, le tre
@@ -89,6 +107,7 @@ export default function FaseProgettazione({ v, avvisi }: { v: Vetrina; avvisi: s
       {/* Centro (primo nel DOM per lo sticky sotto lg): la sezione ferma */}
       <div className="sticky top-0 z-10 h-[min(45dvh,22rem)] group-has-[input:focus]/fase:static max-lg:landscape:static flex flex-col gap-1 bg-slate-50 lg:static lg:col-start-1 lg:row-span-2 lg:row-start-1 lg:h-full lg:min-h-0 xl:col-start-2 xl:row-span-1">
         <DisegnoSezione v={v} node={node} sel={sel} onSel={setSel} vista={viste[node]} onVista={onVista} className="min-h-0 flex-1" />
+        <p className="shrink-0 text-xs text-muted-foreground lg:hidden">Trascina i tubi col dito, il fondo per spostare la vista; pulsanti in alto per lo zoom.</p>
         <p className="hidden shrink-0 text-xs text-muted-foreground lg:block">Trascina i tubi e il vetro. Trascina il fondo per spostare la vista, rotella o pulsanti per lo zoom. Frecce per spostare il tubo scelto di 0,5 mm (Maiusc: 5 mm).</p>
       </div>
 
@@ -123,6 +142,7 @@ export default function FaseProgettazione({ v, avvisi }: { v: Vetrina; avvisi: s
                   <option value="sat">satinato</option><option value="grezzo">grezzo</option>
                 </select>
               </div>
+              {i.id === sel && <div className="lg:hidden">{comandiTubo(i)}</div>}
             </div>
           ))}
           {copiati.length > 0 && <p className="text-sm text-muted-foreground">Copiati da altre sezioni: {copiati.join(', ')}.</p>}
@@ -167,20 +187,7 @@ export default function FaseProgettazione({ v, avvisi }: { v: Vetrina; avvisi: s
             <>
               <p className="text-sm"><b>{E.util.kname(scelto.k)}</b> · {E.ROLES[scelto.role]} · {scelto.fin === 'grezzo' ? 'grezzo' : 'satinato'}</p>
               <p className="text-sm text-muted-foreground tabular-nums">x {f1(scelto.x)} · y {f1(scelto.y)} mm{scelto.rot ? ' · ruotato' : ''}</p>
-              <div className="grid grid-cols-2 gap-2">
-                <select className="col-span-2 h-11 rounded-md border bg-background px-2 text-base" value={scelto.cut} aria-label="Taglio"
-                  onChange={e => { const c = e.target.value as '45' | '90'; cambiaItem(scelto.id, it => { it.cut = c }) }}>
-                  <option value="45">taglio 45°</option><option value="90">taglio 90°</option>
-                </select>
-                <Button variant="outline" className="h-11" onClick={() => cambiaItem(scelto.id, it => { it.rot = it.rot ? 0 : 1 }, true)}>Ruota</Button>
-                <Button variant="outline" className="h-11 text-destructive" onClick={() => { modifica(q => { q.nodes[node].items = q.nodes[node].items.filter(x => x.id !== scelto.id) }); setSel(null) }}>Elimina</Button>
-                {scelto.role === 'riporto' && (
-                  <select className="col-span-2 h-11 rounded-md border bg-background px-2 text-base" value={scelto.side === 'DX' ? 'DX' : 'SX'} aria-label="Lato"
-                    onChange={e => { const sd = e.target.value as 'SX' | 'DX'; cambiaItem(scelto.id, it => { it.side = sd }) }}>
-                    <option value="SX">saldata all&apos;anta sinistra</option><option value="DX">saldata all&apos;anta destra</option>
-                  </select>
-                )}
-              </div>
+              {comandiTubo(scelto)}
             </>
           )}
         </div>
