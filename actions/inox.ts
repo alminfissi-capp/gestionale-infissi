@@ -8,7 +8,9 @@ import { getOrgId } from '@/lib/auth'
 import { requireAccesso } from '@/lib/permessi'
 import { selectAll } from '@/lib/supabase/paginate'
 import { intervalloPagina } from '@/lib/paginazione'
-import { applicaListino, listinoIniziale, nuovaVetrina } from '@/lib/inox/listino'
+import { applicaListino, nuovaVetrina } from '@/lib/inox/listino'
+import { listinoDaArchivio, overDaTenere } from '@/lib/inox/archivio'
+import { caricaArchivio, completaListino } from '@/lib/inox/archivio-db'
 import { calcolaVetrina, prezzoUnitarioRiga, profiloConPercentuali, tipologiaRiga } from '@/lib/inox/costi'
 import { normalizzaProgetto } from '@/lib/inox/normalizza'
 import { percorsiImmaginiInox, prossimoOrdine } from '@/lib/inox/campi'
@@ -28,42 +30,15 @@ type Esito<T = { ok: true }> = Promise<T | { errore: string }>
 const messaggio = (e: unknown, riserva: string) => (e instanceof Error ? e.message : riserva)
 const controlla = (error: { message: string } | null) => { if (error) throw new Error(error.message) }
 
-/** Listino completo: le chiavi mancanti (listino salvato prima di una novita') prendono i valori iniziali */
-function completaListino(dati: Partial<ListinoInox> | null | undefined): ListinoInox {
-  const base = listinoIniziale()
-  if (!dati) return base
-  return {
-    prices: { ...base.prices, ...(dati.prices ?? {}), kg: { ...base.prices.kg, ...(dati.prices?.kg ?? {}) }, over: { ...(dati.prices?.over ?? base.prices.over) } },
-    vetri: { ...base.vetri, ...(dati.vetri ?? {}) },
-    acc: Array.isArray(dati.acc) ? dati.acc : base.acc,
-    cut: { ...base.cut, ...(dati.cut ?? {}) },
-  }
-}
-
+/** Listino dell'organizzazione = archivio inox (profili, accessori, vetri) + impostazioni (€/kg, guarnizione, taglio) */
 export async function getListinoInox(): Esito<ListinoInox> {
   await requireAccesso('rilievo')
   try {
     const supabase = await createClient()
-    const orgId = await getOrgId()
-    const { data, error } = await supabase.from('inox_listino').select('dati').eq('organization_id', orgId).maybeSingle()
-    controlla(error)
-    return completaListino(data?.dati as Partial<ListinoInox> | null)
+    const { articoli, impostazioni } = await caricaArchivio(supabase, await getOrgId())
+    return listinoDaArchivio(impostazioni, articoli)
   } catch (e) {
     return { errore: messaggio(e, 'Listino inox non disponibile') }
-  }
-}
-
-export async function salvaListinoInox(l: ListinoInox): Esito {
-  await requireAccesso('rilievo', 'scrittura')
-  try {
-    const supabase = await createClient()
-    const orgId = await getOrgId()
-    const { error } = await supabase.from('inox_listino')
-      .upsert({ organization_id: orgId, dati: completaListino(l), updated_at: new Date().toISOString() }, { onConflict: 'organization_id' })
-    controlla(error)
-    return { ok: true }
-  } catch (e) {
-    return { errore: messaggio(e, 'Listino inox non salvato') }
   }
 }
 
@@ -209,7 +184,7 @@ export async function aggiornaProgettoInox(id: string, campi: Partial<Pick<Proge
   }
 }
 
-/** Ricopia il listino inox corrente nel progetto e lo riapplica a ogni vetrina */
+/** Ricopia i prezzi attuali dell'archivio inox nel progetto e li riapplica a ogni vetrina */
 export async function aggiornaPrezziDalListino(id: string): Esito {
   await requireAccesso('rilievo', 'scrittura')
   try {
@@ -218,11 +193,19 @@ export async function aggiornaPrezziDalListino(id: string): Esito {
     const listino = await getListinoInox()
     if ('errore' in listino) return listino
     const ora = new Date().toISOString()
+    const { data: prog, error: eP } = await supabase.from('inox_progetti').select('listino').eq('organization_id', orgId).eq('id', id).single()
+    controlla(eP)
+    const vecchio = completaListino((prog as { listino: Partial<ListinoInox> }).listino)
     const { data: vetrine, error: eV } = await supabase.from('inox_vetrine').select('id, progetto').eq('organization_id', orgId).eq('progetto_id', id)
     controlla(eV)
     // Prima si calcolano tutte (un JSON rotto ferma tutto prima di scrivere), poi le vetrine,
     // per ultimo il listino del progetto: se una scrittura fallisce, il progetto dice ancora "vecchio".
-    const nuove = (vetrine ?? []).map(v => ({ id: v.id as string, progetto: applicaListino(v.progetto as ProgettoInox, listino) }))
+    // I €/m venuti dal listino di prima si tolgono (un tubo tolto dall'archivio torna a €/kg); restano quelli scritti nella vetrina
+    const nuove = (vetrine ?? []).map(v => {
+      const p = v.progetto as ProgettoInox
+      const tenuti = overDaTenere(vecchio.prices.over, listino.prices.over, p.prices?.over ?? {})
+      return { id: v.id as string, progetto: applicaListino({ ...p, prices: { ...p.prices, over: tenuti } }, listino) }
+    })
     for (const v of nuove) {
       const { error: eU } = await supabase.from('inox_vetrine').update({ progetto: v.progetto, updated_at: ora })
         .eq('organization_id', orgId).eq('id', v.id)

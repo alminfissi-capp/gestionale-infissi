@@ -120,8 +120,8 @@ export default function SchedaProgettoInox({ progetto, vetrine, profili, profilo
           </label>
           <Button variant="outline" className="h-11" onClick={() => setPercentuali(true)} disabled={!profiloScelto}><Percent className="size-4 mr-1" />Percentuali</Button>
           <Button variant="outline" className="h-11" disabled={inCorso === 'listino'}
-            onClick={() => { if (confirm('Ricopiare il listino inox attuale in questo progetto? I prezzi di tubi, vetri e accessori di tutte le vetrine verranno sostituiti.')) void esegui('listino', () => aggiornaPrezziDalListino(progetto.id), 'Prezzi aggiornati dal listino') }}>
-            {inCorso === 'listino' ? <Loader2 className="size-4 mr-1 animate-spin" /> : <RefreshCw className="size-4 mr-1" />}Aggiorna prezzi dal listino
+            onClick={() => { if (confirm("Ricopiare i prezzi attuali dell'archivio inox in questo progetto? I prezzi di tubi, vetri e accessori di tutte le vetrine verranno sostituiti; restano i €/m scritti a mano nelle vetrine.")) void esegui('listino', () => aggiornaPrezziDalListino(progetto.id), "Prezzi aggiornati dall'archivio") }}>
+            {inCorso === 'listino' ? <Loader2 className="size-4 mr-1 animate-spin" /> : <RefreshCw className="size-4 mr-1" />}Aggiorna prezzi dall&apos;archivio
           </Button>
         </div>
         {!profilo && <p className="rounded-md border border-amber-300 bg-amber-50 p-2 text-sm text-amber-900">Profilo di calcolo non trovato: sincronizza FP PRO o scegline un altro. Senza profilo i prezzi restano a zero.</p>}

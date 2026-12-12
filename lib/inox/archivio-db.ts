@@ -1,0 +1,70 @@
+// Lettura dell'archivio inox dal database (server). Usato da actions/inox.ts e actions/inox-archivio.ts.
+import type { createClient } from '@/lib/supabase/server'
+import { selectAll } from '@/lib/supabase/paginate'
+import { listinoIniziale } from '@/lib/inox/listino'
+import { articoliDaListino, impostazioniDaListino, type ImpostazioniInox } from '@/lib/inox/archivio'
+import type { ArticoloInox, ListinoInox } from '@/types/inox'
+
+type Client = Awaited<ReturnType<typeof createClient>>
+
+export const COLONNE_ARTICOLO = 'id, tipo, codice, codice_esp, reparto_esp, stato_codice, tubo, finitura, descrizione, immagine_url, um_esp, lunghezza_barra_mm, prezzo_esp, prezzo_at, prezzo_errore, costo_manuale, spessore, q, m, ordine'
+
+const numero = (v: unknown) => (v === null || v === undefined || v === '' ? null : Number(v))
+
+/** Le colonne numeric arrivano come stringa o numero: sempre numero o null */
+export function rigaArticolo(r: Record<string, unknown>): ArticoloInox {
+  return {
+    ...(r as unknown as ArticoloInox),
+    reparto_esp: numero(r.reparto_esp), lunghezza_barra_mm: numero(r.lunghezza_barra_mm), prezzo_esp: numero(r.prezzo_esp),
+    costo_manuale: numero(r.costo_manuale), spessore: numero(r.spessore), q: numero(r.q), ordine: Number(r.ordine ?? 0),
+  }
+}
+
+/** Listino completo: le chiavi mancanti (listino salvato prima di una novita') prendono i valori iniziali */
+export function completaListino(dati: Partial<ListinoInox> | null | undefined): ListinoInox {
+  const base = listinoIniziale()
+  if (!dati) return base
+  return {
+    prices: { ...base.prices, ...(dati.prices ?? {}), kg: { ...base.prices.kg, ...(dati.prices?.kg ?? {}) }, over: { ...(dati.prices?.over ?? base.prices.over) } },
+    // Un listino fatto dall'archivio (ha gli spessori) ha gia' tutti i suoi vetri: niente vetri iniziali aggiunti
+    vetri: dati.spessori ? { ...(dati.vetri ?? {}) } : { ...base.vetri, ...(dati.vetri ?? {}) },
+    acc: Array.isArray(dati.acc) ? dati.acc : base.acc,
+    cut: { ...base.cut, ...(dati.cut ?? {}) },
+    ...(dati.spessori ? { spessori: { ...dati.spessori } } : {}),
+  }
+}
+
+/**
+ * Archivio e impostazioni dell'organizzazione. La prima volta (dati.archivio assente) l'archivio nasce dal
+ * listino scritto a mano e si segna, cosi' svuotarlo non lo fa rinascere.
+ */
+export async function caricaArchivio(supabase: Client, orgId: string): Promise<{ articoli: ArticoloInox[]; impostazioni: ImpostazioniInox }> {
+  const { data: riga, error } = await supabase.from('inox_listino').select('dati').eq('organization_id', orgId).maybeSingle()
+  if (error) throw new Error(error.message)
+  const dati = (riga?.dati ?? null) as (Partial<ListinoInox> & { archivio?: boolean }) | null
+  const listino = completaListino(dati)
+  const impostazioni = impostazioniDaListino(listino)
+  if (!dati?.archivio) {
+    const nuovi = articoliDaListino(listino).map(a => ({ ...a, organization_id: orgId }))
+    if (nuovi.length) {
+      const { error: eI } = await supabase.from('inox_articoli').insert(nuovi)
+      // Due prime aperture insieme: la seconda trova i profili gia' creati (indice unico) e va avanti
+      if (eI && !/duplicate key/i.test(eI.message)) throw new Error(eI.message)
+    }
+    const { error: eU } = await supabase.from('inox_listino')
+      .upsert({ organization_id: orgId, dati: { ...listino, archivio: true }, updated_at: new Date().toISOString() }, { onConflict: 'organization_id' })
+    if (eU) throw new Error(eU.message)
+  }
+  const righe = await selectAll<Record<string, unknown>>((da, a) =>
+    supabase.from('inox_articoli').select(COLONNE_ARTICOLO).eq('organization_id', orgId).order('tipo').order('ordine').order('id').range(da, a))
+  return { articoli: righe.map(rigaArticolo), impostazioni }
+}
+
+/** Salva solo le impostazioni (€/kg, guarnizione, taglio barre); il resto del listino viene dall'archivio */
+export async function salvaImpostazioni(supabase: Client, orgId: string, imp: ImpostazioniInox): Promise<void> {
+  const base = listinoIniziale()
+  const dati = { ...base, prices: { kg: { ...imp.kg }, gasket: imp.gasket, over: {} }, cut: { ...imp.cut }, vetri: {}, acc: [], archivio: true }
+  const { error } = await supabase.from('inox_listino')
+    .upsert({ organization_id: orgId, dati, updated_at: new Date().toISOString() }, { onConflict: 'organization_id' })
+  if (error) throw new Error(error.message)
+}
