@@ -43,30 +43,48 @@ export function costoAlMetro(prezzo: number | null, um: string | null, lunghezza
   return null
 }
 
-export interface PropostaTubo { tubo: string; finitura: Finitura; codice: string; reparto: number | null; lunghezzaMm: number; descrizione: string }
+/** id = riga gia' in archivio senza codice (si aggiorna), null = riga nuova */
+export interface PropostaTubo { id: string | null; tubo: string; finitura: Finitura; codice: string; reparto: number | null; lunghezzaMm: number; descrizione: string }
 
-/** Un codice ESP per ogni tubo+finitura del motore trovato nel catalogo (il primo in ordine, mai i _PVC), esclusi quelli gia' in archivio */
+/**
+ * Un codice ESP per ogni tubo+finitura del motore trovato nel catalogo (il primo in ordine, solo AISI 304, mai i _PVC).
+ * Salta i tubi gia' collegati a un codice; a quelli in archivio senza codice propone aggiornando la loro riga.
+ */
 export function proposteTubi(
   catalogo: { codice: string; descrizione: string; reparto: number | null }[],
-  esistenti: { tubo: string | null; finitura: Finitura | null }[],
+  esistenti: { id: string; tubo: string | null; finitura: Finitura | null; codice_esp: string | null }[],
 ): PropostaTubo[] {
-  const gia = new Set(esistenti.map(e => `${e.tubo}|${e.finitura}`))
+  const collegati = new Set(esistenti.filter(e => e.codice_esp).map(e => `${e.tubo}|${e.finitura}`))
+  const senzaCodice = new Map(esistenti.filter(e => !e.codice_esp).map(e => [`${e.tubo}|${e.finitura}`, e.id]))
   const scelte = new Map<string, PropostaTubo>()
   for (const r of [...catalogo].sort((x, y) => x.codice.localeCompare(y.codice))) {
-    if (/_PVC$/i.test(r.codice)) continue
+    if (/_PVC$/i.test(r.codice) || /AISI\s*3(?!04)\d\d/i.test(r.descrizione)) continue
     const t = leggiTubolare(r.descrizione)
     const tubo = t && tuboDelMotore(t)
     if (!t || !tubo) continue
     const chiave = `${tubo}|${t.finitura}`
-    if (gia.has(chiave) || scelte.has(chiave)) continue
-    scelte.set(chiave, { tubo, finitura: t.finitura, codice: r.codice, reparto: r.reparto, lunghezzaMm: t.lunghezzaMm, descrizione: r.descrizione })
+    if (collegati.has(chiave) || scelte.has(chiave)) continue
+    scelte.set(chiave, { id: senzaCodice.get(chiave) ?? null, tubo, finitura: t.finitura, codice: r.codice, reparto: r.reparto, lunghezzaMm: t.lunghezzaMm, descrizione: r.descrizione })
   }
   return [...scelte.values()]
 }
 
 /** Filtro PostgREST .or() su codice o descrizione; valori tra virgolette per tenere le virgole dei codici ESP */
 export function filtroRicercaEsp(testo: string): string | null {
-  const t = testo.replace(/["\%_*()]/g, ' ').replace(/\s+/g, ' ').trim()
+  // _ resta (nell'ilike vale un carattere qualsiasi, quindi trova anche se stesso); le parole possono essere distanti
+  const t = testo.replace(/["\%*()]/g, ' ').trim().split(/\s+/).filter(Boolean).join('%')
   if (!t) return null
   return ['codice', 'descrizione'].map(c => `${c}.ilike."%${t}%"`).join(',')
+}
+
+/** Validita' della cache prezzi del servizio ESP (PREZZO_TTL_MS in actions/magazzino.ts) */
+const TTL_PREZZO_ESP_MS = 12 * 60 * 60 * 1000
+
+/**
+ * Prezzo letto davvero: se ESP non risponde getPrezzoLive rimanda la cache scaduta come se fosse buona;
+ * quella non e' un aggiornamento (la riga va segnata «non aggiornato» e tiene il prezzo di prima).
+ */
+export function prezzoEspValido(p: { prezzo: number | null; da_cache: boolean; fetched_at: string } | null, ora: number): boolean {
+  if (!p || typeof p.prezzo !== 'number' || !Number.isFinite(p.prezzo) || p.prezzo <= 0) return false
+  return !(p.da_cache && ora - new Date(p.fetched_at).getTime() >= TTL_PREZZO_ESP_MS)
 }

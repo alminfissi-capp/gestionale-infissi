@@ -53,6 +53,9 @@ describe('listinoDaArchivio', () => {
 
 describe('overDaTenere', () => {
   it('tiene solo i €/m scritti nella vetrina, non quelli venuti dal listino', () => {
-    expect(overDaTenere({ 'a|sat': 8, 'b|sat': 5 }, { 'a|sat': 8, 'b|sat': 6, 'c|sat': 7 })).toEqual({ 'b|sat': 6, 'c|sat': 7 })
+    expect(overDaTenere({ 'a|sat': 8, 'b|sat': 5 }, {}, { 'a|sat': 8, 'b|sat': 6, 'c|sat': 7 })).toEqual({ 'b|sat': 6, 'c|sat': 7 })
+  })
+  it('dopo un aggiornamento interrotto: i valori già uguali al listino nuovo non diventano «scritti a mano»', () => {
+    expect(overDaTenere({ 'a|sat': 8 }, { 'a|sat': 9 }, { 'a|sat': 9, 'c|sat': 7 })).toEqual({ 'c|sat': 7 })
   })
 })

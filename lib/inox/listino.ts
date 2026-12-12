@@ -45,7 +45,10 @@ export function spessoreVetro(l: ListinoInox, nome: string): number | null {
 }
 
 export function nuovaVetrina(l: ListinoInox, nome: string, cliente: string): ProgettoInox {
-  const p = applicaListino(E.migrate(E.defaultProject()), l)
+  // Il progetto d'esempio del motore ha sei €/m suoi: in una vetrina nuova valgono solo quelli del listino
+  const base = E.migrate(E.defaultProject())
+  base.prices.over = {}
+  const p = applicaListino(base, l)
   p.name = nome
   p.cliente = cliente
   p.ditta = 'A.L.M. Infissi'

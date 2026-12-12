@@ -70,3 +70,10 @@ describe("vetri dall'archivio", () => {
     expect(spessoreVetro(listinoIniziale(), 'Inventato')).toBeNull()
   })
 })
+
+describe('vetrina nuova', () => {
+  it("non porta i €/m d'esempio del motore: solo quelli del listino", () => {
+    const l = listinoIniziale(); l.prices.over = { '30x30x2|grezzo': 4 }
+    expect(nuovaVetrina(l, 'x', 'y').prices.over).toEqual({ '30x30x2|grezzo': 4 })
+  })
+})

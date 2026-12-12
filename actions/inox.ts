@@ -203,7 +203,7 @@ export async function aggiornaPrezziDalListino(id: string): Esito {
     // I €/m venuti dal listino di prima si tolgono (un tubo tolto dall'archivio torna a €/kg); restano quelli scritti nella vetrina
     const nuove = (vetrine ?? []).map(v => {
       const p = v.progetto as ProgettoInox
-      const tenuti = overDaTenere(vecchio.prices.over, p.prices?.over ?? {})
+      const tenuti = overDaTenere(vecchio.prices.over, listino.prices.over, p.prices?.over ?? {})
       return { id: v.id as string, progetto: applicaListino({ ...p, prices: { ...p.prices, over: tenuti } }, listino) }
     })
     for (const v of nuove) {

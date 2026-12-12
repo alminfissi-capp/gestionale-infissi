@@ -1,7 +1,8 @@
 'use client'
 
 // "Aggiorna prezzi da ESP": tutti gli articoli con codice confermato, 3 alla volta (il servizio ESP e'
-// lento, fino a 90 s ad articolo), con avanzamento e Ferma. Un prezzo letto da meno di 12 ore arriva subito.
+// lento, fino a 90 s ad articolo; chiamate fetch, non server action, cosi' partono davvero insieme), con
+// avanzamento e Ferma. Un prezzo letto da meno di 12 ore arriva subito.
 import { useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Loader2, RefreshCw, Square } from 'lucide-react'

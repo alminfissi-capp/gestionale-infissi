@@ -49,7 +49,7 @@ export default function TabellaProfili({ articoli, impostazioni, azioni }: {
     if (r.aggiunte) { await azioni.ricarica(); setSoloDaConfermare(true) }
   })
   const confermaTutti = () => esegui('tutti', async () => {
-    if (!confirm(`Confermare tutti i ${proposti.length} codici proposti? Controlla prima che descrizione e misura corrispondano.`)) return
+    if (!confirm(`Confermare tutti i ${proposti.length} codici proposti? Controlla prima che descrizione e misura corrispondano. I costi scritti a mano di questi tubi lasceranno il posto al prezzo ESP.`)) return
     const esito = await aggiornaInParallelo(proposti.map(a => a.id), 5, async id => {
       const r = await confermaCodiceInox(id, true)
       if ('errore' in r) return false
@@ -57,6 +57,7 @@ export default function TabellaProfili({ articoli, impostazioni, azioni }: {
       return true
     }, () => false)
     if (esito.errori) toast.error(`${esito.errori} codici non confermati`)
+    else toast.success('Codici confermati: premi «Aggiorna prezzi da ESP» per leggere i prezzi')
   })
   const aggiungi = () => esegui('aggiungi', async () => {
     const r = await aggiungiArticoloInox({ tipo: 'profilo', tubo: nuovo.k, finitura: nuovo.f })
@@ -65,9 +66,11 @@ export default function TabellaProfili({ articoli, impostazioni, azioni }: {
   })
   const conferma = (a: ArticoloInox, si: boolean) => esegui(a.id, async () => {
     if (!si && !confirm(`Togliere il codice ${a.codice_esp}? Il tubo tornerà a peso × €/kg.`)) return
+    if (si && a.costo_manuale !== null && !confirm(`Il costo scritto a mano (${a.costo_manuale} €/m) lascerà il posto al prezzo ESP. Confermare?`)) return
     const r = await confermaCodiceInox(a.id, si)
-    if ('errore' in r) toast.error(r.errore)
-    else azioni.riga(r.articolo)
+    if ('errore' in r) { toast.error(r.errore); return }
+    azioni.riga(r.articolo)
+    if (si) void azioni.aggiornaPrezzo(a.id)
   })
 
   return (
@@ -151,6 +154,7 @@ export default function TabellaProfili({ articoli, impostazioni, azioni }: {
           if ('errore' in r2) { toast.error(r2.errore); return }
           azioni.riga(r2.articolo)
           setCollega(null)
+          void azioni.aggiornaPrezzo(r2.articolo.id)
         }} />
     </div>
   )

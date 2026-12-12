@@ -67,7 +67,10 @@ export function articoliDaListino(l: ListinoInox): Omit<ArticoloInox, 'id'>[] {
   return out
 }
 
-/** €/m forzati del progetto da tenere ricopiando l'archivio: solo quelli scritti nella vetrina (diversi dal listino di prima) */
-export function overDaTenere(vecchioListino: Record<string, number>, progetto: Record<string, number>): Record<string, number> {
-  return Object.fromEntries(Object.entries(progetto).filter(([k, v]) => vecchioListino[k] !== v))
+/**
+ * €/m forzati del progetto da tenere ricopiando l'archivio: solo quelli scritti nella vetrina, cioe' diversi sia
+ * dal listino di prima sia da quello nuovo (dopo un aggiornamento interrotto la vetrina ha gia' i valori nuovi).
+ */
+export function overDaTenere(vecchioListino: Record<string, number>, nuovoListino: Record<string, number>, progetto: Record<string, number>): Record<string, number> {
+  return Object.fromEntries(Object.entries(progetto).filter(([k, v]) => vecchioListino[k] !== v && nuovoListino[k] !== v))
 }

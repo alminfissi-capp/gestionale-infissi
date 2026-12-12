@@ -6,7 +6,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { Loader2 } from 'lucide-react'
 import {
-  aggiornaPrezzoArticoloInox, eliminaArticoloInox, getArchivioInox, modificaArticoloInox, salvaImpostazioniInox,
+  eliminaArticoloInox, getArchivioInox, modificaArticoloInox, salvaImpostazioniInox,
 } from '@/actions/inox-archivio'
 import type { ImpostazioniInox } from '@/lib/inox/archivio'
 import type { ArticoloInox, TipoArticoloInox } from '@/types/inox'
@@ -69,10 +69,14 @@ export default function ArchivioInox() {
     aggiornaPrezzo: async id => {
       setInAggiornamento(s => new Set(s).add(id))
       try {
-        const r = await aggiornaPrezzoArticoloInox(id)
-        if ('errore' in r) { toast.error(r.errore); return false }
+        // Route e non server action: le action passano una alla volta e bloccherebbero la pagina
+        const res = await fetch(`/api/inox/archivio/${id}/prezzo`, { method: 'POST' })
+        const r = (await res.json().catch(() => ({ errore: 'Prezzo non aggiornato' }))) as { articolo: ArticoloInox } | { errore: string }
+        if ('errore' in r) return false
         riga(r.articolo)
         return !r.articolo.prezzo_errore
+      } catch {
+        return false
       } finally {
         setInAggiornamento(s => { const n = new Set(s); n.delete(id); return n })
       }

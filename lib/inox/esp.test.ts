@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { costoAlMetro, filtroRicercaEsp, leggiTubolare, proposteTubi, tuboDelMotore } from '@/lib/inox/esp'
+import { costoAlMetro, filtroRicercaEsp, prezzoEspValido, leggiTubolare, proposteTubi, tuboDelMotore } from '@/lib/inox/esp'
 
 describe('leggiTubolare', () => {
   it('quadro grezzo e rettangolo satinato con virgola', () => {
@@ -49,15 +49,36 @@ describe('proposteTubi', () => {
     expect(p.map(x => x.codice)).toEqual(['AI4TQ202', 'AI4TQS202'])
     expect(p[0]).toMatchObject({ tubo: '20x20x2', finitura: 'grezzo', reparto: 5, lunghezzaMm: 6000 })
   })
-  it('salta i tubi già in archivio', () => {
-    expect(proposteTubi(cat, [{ tubo: '20x20x2', finitura: 'sat' }]).map(x => x.codice)).toEqual(['AI4TQ202'])
+  it('salta i tubi già collegati; a quelli senza codice propone aggiornando la riga', () => {
+    expect(proposteTubi(cat, [{ id: 'r1', tubo: '20x20x2', finitura: 'sat', codice_esp: 'X' }]).map(x => x.codice)).toEqual(['AI4TQ202'])
+    const p = proposteTubi(cat, [{ id: 'r1', tubo: '20x20x2', finitura: 'sat', codice_esp: null }])
+    expect(p.find(x => x.codice === 'AI4TQS202')?.id).toBe('r1')
+    expect(p.find(x => x.codice === 'AI4TQ202')?.id).toBeNull()
+  })
+  it("mai l'AISI 316 al posto del 304", () => {
+    const c = [{ codice: 'A0', descrizione: 'TUBOLARE QUADRO INOX AISI 316 GREZZO 20X20X2MM. LUNGHEZZA 6000MM.', reparto: 5 }, cat[1]]
+    expect(proposteTubi(c, []).map(x => x.codice)).toEqual(['AI4TQ202'])
   })
 })
 
 describe('filtroRicercaEsp', () => {
   it('tiene la virgola dei codici, toglie i caratteri che rompono il filtro', () => {
     expect(filtroRicercaEsp('AI4TRS50201,5')).toBe('codice.ilike."%AI4TRS50201,5%",descrizione.ilike."%AI4TRS50201,5%"')
-    expect(filtroRicercaEsp(' cer"niera\ 50% ')).toBe('codice.ilike."%cer niera 50%",descrizione.ilike."%cer niera 50%"')
+    expect(filtroRicercaEsp(' cer"niera\ 50% ')).toBe('codice.ilike."%cer%niera%50%",descrizione.ilike."%cer%niera%50%"')
+    expect(filtroRicercaEsp('cerniera inox')).toBe('codice.ilike."%cerniera%inox%",descrizione.ilike."%cerniera%inox%"')
+    expect(filtroRicercaEsp('AI4TQ202_PVC')).toContain('%AI4TQ202_PVC%')
     expect(filtroRicercaEsp('  ')).toBeNull()
+  })
+})
+
+describe('prezzoEspValido', () => {
+  const ora = new Date('2026-12-13T12:00:00Z').getTime()
+  it('fresco o dalla cache recente: buono; cache scaduta (ESP giù): non buono', () => {
+    expect(prezzoEspValido({ prezzo: 48, da_cache: false, fetched_at: '2026-12-13T11:59:00Z' }, ora)).toBe(true)
+    expect(prezzoEspValido({ prezzo: 48, da_cache: true, fetched_at: '2026-12-13T02:00:00Z' }, ora)).toBe(true)
+    expect(prezzoEspValido({ prezzo: 48, da_cache: true, fetched_at: '2026-12-12T20:00:00Z' }, ora)).toBe(false)
+    expect(prezzoEspValido({ prezzo: null, da_cache: false, fetched_at: '2026-12-13T11:59:00Z' }, ora)).toBe(false)
+    expect(prezzoEspValido({ prezzo: 0, da_cache: false, fetched_at: '2026-12-13T11:59:00Z' }, ora)).toBe(false)
+    expect(prezzoEspValido(null, ora)).toBe(false)
   })
 })
