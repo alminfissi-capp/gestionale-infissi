@@ -4,8 +4,9 @@
 // un solo passo di cronologia per valore scritto, non uno per tasto.
 import { useState } from 'react'
 import { Input } from '@/components/ui/input'
+import { leggiNumero } from '@/lib/inox/campi'
 
-export default function CampoNumero({ etichetta, valore, onConferma, passo = '1', placeholder, vuotoNull = false, className = '' }: {
+export default function CampoNumero({ etichetta, valore, onConferma, passo = '1', placeholder, vuotoNull = false, nonNegativo = false, className = '' }: {
   etichetta?: string
   valore: number | null | undefined
   onConferma: (n: number | null) => void
@@ -13,6 +14,8 @@ export default function CampoNumero({ etichetta, valore, onConferma, passo = '1'
   placeholder?: string
   /** Campo vuoto = null (misura automatica) */
   vuotoNull?: boolean
+  /** Prezzi e quantita': un numero negativo diventa 0 */
+  nonNegativo?: boolean
   className?: string
 }) {
   const testoDi = (v: number | null | undefined) => (v === null || v === undefined ? '' : String(v))
@@ -21,11 +24,10 @@ export default function CampoNumero({ etichetta, valore, onConferma, passo = '1'
   if (visto !== valore) { setVisto(valore); setTesto(testoDi(valore)) }
 
   const conferma = () => {
-    const t = testo.trim().replace(',', '.')
-    if (t === '') { if (vuotoNull) { if (valore !== null) onConferma(null) } else setTesto(testoDi(valore)); return }
-    const n = Number(t)
-    if (!Number.isFinite(n)) { setTesto(testoDi(valore)); return }
-    if (n !== valore) onConferma(n)
+    const r = leggiNumero(testo, { vuotoNull, nonNegativo })
+    if (r === 'scarta') { setTesto(testoDi(valore)); return }
+    setTesto(testoDi(r.valore))
+    if (r.valore !== (valore ?? null)) onConferma(r.valore)
   }
 
   const campo = (

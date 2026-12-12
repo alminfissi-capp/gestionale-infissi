@@ -98,7 +98,12 @@ export default function SchedaProgettoInox({ progetto, vetrine, profili, profilo
           <label className="grid flex-1 gap-1 text-sm text-muted-foreground">
             Progetto
             <Input className="h-11 text-lg font-semibold text-foreground" value={nome} onChange={e => setNome(e.target.value)}
-              onBlur={() => { if (nome.trim() !== progetto.nome) void esegui('nome', () => aggiornaProgettoInox(progetto.id, { nome })) }} />
+              onBlur={() => {
+                const pulito = nome.trim()
+                if (!pulito) { setNome(progetto.nome); toast.error('Il progetto deve avere un nome'); return }
+                setNome(pulito)
+                if (pulito !== progetto.nome) void esegui('nome', () => aggiornaProgettoInox(progetto.id, { nome: pulito }))
+              }} />
           </label>
           <Button variant="outline" className="h-11" onClick={() => setCliente(true)}>
             <User className="size-4 mr-1" />{nomeCliente(progetto.cliente_snapshot) || 'Scegli il cliente'}<Pencil className="size-3 ml-2 text-muted-foreground" />

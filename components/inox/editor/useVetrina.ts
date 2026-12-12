@@ -51,21 +51,18 @@ export function useVetrina(iniziale: { id: string; progetto: unknown; minuti: Pa
     setStoria(s => ({ ...s, indietro: [...s.indietro.slice(-(STORIA_MAX - 1)), partenza], avanti: [] }))
   }, [])
 
+  // Il controllo "c'e' qualcosa?" sta fuori dall'updater: niente avvisi doppi, niente salvataggi a vuoto
   const annulla = useCallback(() => {
-    setStoria(s => {
-      if (s.indietro.length === 0) { toast('Niente da annullare'); return s }
-      return { p: s.indietro[s.indietro.length - 1], indietro: s.indietro.slice(0, -1), avanti: [s.p, ...s.avanti] }
-    })
+    if (storia.indietro.length === 0) { toast('Niente da annullare'); return }
+    setStoria(s => (s.indietro.length === 0 ? s : { p: s.indietro[s.indietro.length - 1], indietro: s.indietro.slice(0, -1), avanti: [s.p, ...s.avanti] }))
     toccato()
-  }, [toccato])
+  }, [storia.indietro.length, toccato])
 
   const ripeti = useCallback(() => {
-    setStoria(s => {
-      if (s.avanti.length === 0) return s
-      return { p: s.avanti[0], indietro: [...s.indietro, s.p], avanti: s.avanti.slice(1) }
-    })
+    if (storia.avanti.length === 0) return
+    setStoria(s => (s.avanti.length === 0 ? s : { p: s.avanti[0], indietro: [...s.indietro, s.p], avanti: s.avanti.slice(1) }))
     toccato()
-  }, [toccato])
+  }, [storia.avanti.length, toccato])
 
   const setMinuti = useCallback((m: Partial<MinutiFasi>) => { setMinutiStato(m); toccato() }, [toccato])
   const setPosizione = useCallback((s: string) => { setPosizioneStato(s); toccato() }, [toccato])

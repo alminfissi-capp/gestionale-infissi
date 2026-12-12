@@ -30,3 +30,11 @@ describe('distinta di taglio del progetto', () => {
     expect(p.ditta).toBe('A.L.M. Infissi')
   })
 })
+
+describe('distinta: intestazione sicura per Excel', () => {
+  it('la posizione non apre celle né formule', () => {
+    const csv = distintaProgetto([{ posizione: '=SOMMA(A1);x\nb', quantita: 1, progetto: E.defaultProject() }])
+    const prima = csv.slice(1).split('\n')[0]
+    expect(prima).toBe('Vetrina 1 – SOMMA(A1) x b – q.tà 1')
+  })
+})

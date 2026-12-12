@@ -75,7 +75,7 @@ export default function PassoCosti({ v, profilo }: { v: Vetrina; profilo: Profil
                     <td className="p-2 text-right">
                       <Input type="number" step="0.001" className="ml-auto h-10 w-28 text-right text-base" placeholder={x.p.toFixed(2)} value={forzato ?? ''}
                         aria-label={`€ al metro ${kname(x.k)}`}
-                        onChange={e => { const t = e.target.value; modifica(q => { if (t === '') delete q.prices.over[chiave]; else q.prices.over[chiave] = Number(t) }, { storia: false }) }} />
+                        onChange={e => { const t = e.target.value; modifica(q => { const n = Number(t.replace(',', '.')); if (t === '' || !Number.isFinite(n)) delete q.prices.over[chiave]; else q.prices.over[chiave] = Math.max(0, n) }, { storia: false }) }} />
                     </td>
                     <td className="p-2 text-right tabular-nums">{eur(x.cost)}</td>
                   </tr>
@@ -130,9 +130,9 @@ export default function PassoCosti({ v, profilo }: { v: Vetrina; profilo: Profil
           <summary className="cursor-pointer font-medium">Taglio barre</summary>
           <div className="mt-3 grid gap-3 sm:grid-cols-4">
             <CampoNumero etichetta="Barra (mm)" valore={cut.bar} onConferma={n => { if (n && n > 0) modifica(q => { q.cut.bar = n }) }} />
-            <CampoNumero etichetta="Lama (mm)" passo="0.5" valore={cut.kerf} onConferma={n => modifica(q => { q.cut.kerf = n ?? 0 })} />
-            <CampoNumero etichetta="Intestatura (mm)" valore={cut.trim} onConferma={n => modifica(q => { q.cut.trim = n ?? 0 })} />
-            <CampoNumero etichetta="Sfrido minimo utile (mm)" valore={cut.rem} onConferma={n => modifica(q => { q.cut.rem = n ?? 0 })} />
+            <CampoNumero nonNegativo etichetta="Lama (mm)" passo="0.5" valore={cut.kerf} onConferma={n => modifica(q => { q.cut.kerf = n ?? 0 })} />
+            <CampoNumero nonNegativo etichetta="Intestatura (mm)" valore={cut.trim} onConferma={n => modifica(q => { q.cut.trim = n ?? 0 })} />
+            <CampoNumero nonNegativo etichetta="Sfrido minimo utile (mm)" valore={cut.rem} onConferma={n => modifica(q => { q.cut.rem = n ?? 0 })} />
           </div>
           <label className="mt-3 flex items-center gap-3">
             <input type="checkbox" className="size-5" checked={cut.full == 1} onChange={e => { const on = e.target.checked; modifica(q => { q.cut.full = on ? 1 : 0 }) }} />

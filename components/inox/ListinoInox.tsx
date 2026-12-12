@@ -7,6 +7,7 @@ import { toast } from 'sonner'
 import { Loader2, Plus, Save, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import CampoNumero from '@/components/inox/editor/CampoNumero'
 import { getListinoInox, salvaListinoInox } from '@/actions/inox'
 import { InoxEngine as E, type Finitura, type ModoAccessorio } from '@/lib/inox/motore'
 import SceltaTubo from './SceltaTubo'
@@ -14,15 +15,10 @@ import type { ListinoInox as Listino } from '@/types/inox'
 
 export const MODI_ACCESSORIO: Record<ModoAccessorio, string> = { v: 'per lavoro', a: 'per anta', p: 'per porta', d: 'per doppia anta', f: 'per fisso' }
 
-const num = (s: string) => { const n = Number(s.replace(',', '.')); return Number.isFinite(n) ? n : 0 }
 
 function Campo({ etichetta, valore, onCambia, passo = '0.01' }: { etichetta: string; valore: number; onCambia: (n: number) => void; passo?: string }) {
-  return (
-    <label className="grid gap-1 text-sm text-muted-foreground">
-      {etichetta}
-      <Input type="number" step={passo} className="h-11 text-base" value={valore} onChange={e => onCambia(num(e.target.value))} />
-    </label>
-  )
+  // Conferma all'uscita dal campo: si puo' cancellare e riscrivere il numero; niente negativi
+  return <CampoNumero etichetta={etichetta} passo={passo} nonNegativo valore={valore} onConferma={n => onCambia(n ?? 0)} />
 }
 
 export default function ListinoInox() {
@@ -72,8 +68,7 @@ export default function ListinoInox() {
             return (
               <div key={chiave} className="flex flex-wrap items-center gap-2">
                 <span className="min-w-40 font-medium">{E.util.kname(k)} {E.util.finName(f)}</span>
-                <Input type="number" step="0.001" className="h-11 w-32 text-base" value={prezzo} aria-label="€ al metro"
-                  onChange={e => cambia(x => { x.prices.over[chiave] = num(e.target.value) })} />
+                <div className="w-32"><CampoNumero passo="0.001" nonNegativo valore={prezzo} onConferma={n => cambia(x => { x.prices.over[chiave] = n ?? 0 })} /></div>
                 <span className="text-sm text-muted-foreground">€/m</span>
                 <Button variant="ghost" size="icon" aria-label="Togli" onClick={() => cambia(x => { delete x.prices.over[chiave] })}><Trash2 className="size-4" /></Button>
               </div>
@@ -111,12 +106,12 @@ export default function ListinoInox() {
               <Input className="h-11 text-base" placeholder="Descrizione" value={a.d} onChange={e => cambia(x => { x.acc[i].d = e.target.value })} />
               <Button variant="ghost" size="icon" aria-label="Togli accessorio" onClick={() => cambia(x => { x.acc.splice(i, 1) })}><Trash2 className="size-4" /></Button>
               <div className="flex flex-wrap items-center gap-2 sm:col-span-3">
-                <Input type="number" className="h-11 w-20 text-base" aria-label="Quantità" value={a.q} onChange={e => cambia(x => { x.acc[i].q = num(e.target.value) })} />
+                <div className="w-20"><CampoNumero nonNegativo valore={a.q} onConferma={n => cambia(x => { x.acc[i].q = n ?? 0 })} /></div>
                 <select className="h-11 rounded-md border bg-background px-2 text-base" value={a.m} aria-label="Per"
                   onChange={e => cambia(x => { x.acc[i].m = e.target.value as ModoAccessorio })}>
                   {Object.entries(MODI_ACCESSORIO).map(([k, n]) => <option key={k} value={k}>{n}</option>)}
                 </select>
-                <Input type="number" step="0.01" className="h-11 w-32 text-base" aria-label="Prezzo" value={a.p} onChange={e => cambia(x => { x.acc[i].p = num(e.target.value) })} />
+                <div className="w-32"><CampoNumero passo="0.01" nonNegativo valore={a.p} onConferma={n => cambia(x => { x.acc[i].p = n ?? 0 })} /></div>
                 <span className="text-sm text-muted-foreground">€ cad.</span>
               </div>
             </div>

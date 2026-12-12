@@ -11,6 +11,7 @@ import { intervalloPagina } from '@/lib/paginazione'
 import { applicaListino, listinoIniziale, nuovaVetrina } from '@/lib/inox/listino'
 import { calcolaVetrina, prezzoUnitarioRiga, profiloConPercentuali, tipologiaRiga } from '@/lib/inox/costi'
 import { normalizzaProgetto } from '@/lib/inox/normalizza'
+import { percorsiImmaginiInox, prossimoOrdine } from '@/lib/inox/campi'
 import { noteRigaInox } from '@/lib/inox/trasferimento'
 import { clienteDelRilievo } from '@/lib/fppro/calcolo/trasferimento'
 import { aggiungiRigheRilievoAPreventivo, createPreventivo } from '@/actions/preventivi'
@@ -263,8 +264,7 @@ export async function creaVetrina(progettoId: string): Esito<{ id: string }> {
     const { data: p, error } = await supabase.from('inox_progetti').select('nome, cliente_snapshot, listino').eq('organization_id', orgId).eq('id', progettoId).maybeSingle()
     controlla(error)
     if (!p) return { errore: 'Progetto non trovato' }
-    const { count } = await supabase.from('inox_vetrine').select('id', { count: 'exact', head: true }).eq('organization_id', orgId).eq('progetto_id', progettoId)
-    const n = (count ?? 0) + 1
+    const n = await ordineSuccessivo(supabase, orgId, progettoId)
     const progetto = nuovaVetrina(completaListino(p.listino as Partial<ListinoInox>), `${p.nome as string} – vetrina ${n}`, nomeCliente(p.cliente_snapshot as ClienteSnapshotRilievo))
     const { data, error: eI } = await supabase.from('inox_vetrine').insert({ organization_id: orgId, progetto_id: progettoId, ordine: n, progetto, minuti: {} }).select('id').single()
     controlla(eI)
@@ -283,7 +283,8 @@ export async function duplicaVetrina(id: string): Esito<{ id: string }> {
     const { data: v, error } = await supabase.from('inox_vetrine').select('progetto_id, posizione, quantita, progetto, minuti, ordine').eq('organization_id', orgId).eq('id', id).maybeSingle()
     controlla(error)
     if (!v) return { errore: 'Vetrina non trovata' }
-    const { data, error: eI } = await supabase.from('inox_vetrine').insert({ ...v, organization_id: orgId, ordine: (v.ordine as number) + 1, posizione: v.posizione ? `${v.posizione} (copia)` : '' }).select('id').single()
+    const ordine = await ordineSuccessivo(supabase, orgId, v.progetto_id as string)
+    const { data, error: eI } = await supabase.from('inox_vetrine').insert({ ...v, organization_id: orgId, ordine, posizione: v.posizione ? `${v.posizione} (copia)` : '' }).select('id').single()
     controlla(eI)
     await toccaProgetto(supabase, orgId, v.progetto_id as string)
     return { id: (data as { id: string }).id }
@@ -338,6 +339,13 @@ export async function salvaVetrina(id: string, campi: Partial<{ progetto: Proget
   } catch (e) {
     return { errore: messaggio(e, 'Vetrina non salvata') }
   }
+}
+
+/** Ordine della prossima vetrina del progetto: dopo la piu' alta (mai doppioni dopo eliminazioni) */
+async function ordineSuccessivo(supabase: Awaited<ReturnType<typeof createClient>>, orgId: string, progettoId: string): Promise<number> {
+  const { data, error } = await supabase.from('inox_vetrine').select('ordine').eq('organization_id', orgId).eq('progetto_id', progettoId)
+  controlla(error)
+  return prossimoOrdine((data ?? []).map(r => Number(r.ordine) || 0))
 }
 
 /* ---------------- trasferimento in Preventivi ---------------- */
@@ -423,7 +431,18 @@ export async function trasferisciInoxInPreventivi(
     }
 
     if (destinazione) {
+      // Disegni delle righe che "sostituisci" toglie: si cancellano dopo, a righe nuove gia' salvate
+      let vecchieImmagini: string[] = []
+      if (destinazione.sostituisci) {
+        const { data: vecchie } = await supabase.from('articoli_preventivo').select('immagine_url')
+          .eq('organization_id', orgId).eq('preventivo_id', destinazione.preventivoId).eq('config_inox->>progettoId', progettoId)
+        vecchieImmagini = percorsiImmaginiInox((vecchie ?? []).map(r => r.immagine_url as string | null), orgId)
+      }
       await aggiungiRigheRilievoAPreventivo(destinazione.preventivoId, articoli, destinazione.sostituisci ? { progettoInoxId: progettoId } : null)
+      if (vecchieImmagini.length) {
+        const { error: eS } = await supabase.storage.from('preventivi-allegati').remove(vecchieImmagini)
+        if (eS) console.warn('[trasferisciInoxInPreventivi] disegni vecchi non cancellati:', eS.message)
+      }
       return { preventivoId: destinazione.preventivoId, giaTrasferito }
     }
 

@@ -4,6 +4,9 @@ import { InoxEngine as E, type ProgettoInox } from '@/lib/inox/motore'
 
 const BOM = '﻿'
 
+/** Testo libero nell'intestazione: niente ';' o a capo (nuove celle) né '=+-@' iniziali (formule di Excel) */
+const testoSicuro = (t: string) => t.replace(/[;\r\n\t]+/g, ' ').replace(/\s+/g, ' ').trim().replace(/^[=+\-@]+/, '').trim()
+
 /** Il progetto del motore con nome, cliente e ditta del progetto WinStudio (non si chiedono due volte) */
 export function progettoPerDocumenti(progetto: unknown, d: { nome: string; posizione: string; cliente: string }): ProgettoInox {
   const p = E.migrate(progetto)
@@ -16,7 +19,7 @@ export function progettoPerDocumenti(progetto: unknown, d: { nome: string; posiz
 /** Un CSV per tutto il progetto: per ogni vetrina un'intestazione e le righe di csv.cutList del motore */
 export function distintaProgetto(vetrine: { posizione: string; quantita: number; progetto: unknown }[]): string {
   const parti = vetrine.map((v, i) => {
-    const intestazione = [`Vetrina ${i + 1}`, v.posizione.trim() || null, `q.tà ${v.quantita}`].filter(Boolean).join(' – ')
+    const intestazione = [`Vetrina ${i + 1}`, testoSicuro(v.posizione) || null, `q.tà ${v.quantita}`].filter(Boolean).join(' – ')
     const csv = E.csv.cutList(E.migrate(v.progetto))
     return `${intestazione}\n${csv.startsWith(BOM) ? csv.slice(1) : csv}`
   })

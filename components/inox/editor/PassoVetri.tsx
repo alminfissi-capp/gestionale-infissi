@@ -48,9 +48,9 @@ export default function PassoVetri({ v, listino }: { v: Vetrina; listino: Listin
                     {E.GLASS.map(([nome]) => <option key={nome} value={nome}>{nome}</option>)}
                   </select>
                 </label>
-                <CampoNumero etichetta="€ al m²" passo="0.01" valore={G.p} onConferma={n => modifica(q => { q.glass[kind].p = n ?? 0 })} />
+                <CampoNumero nonNegativo etichetta="€ al m²" passo="0.01" valore={G.p} onConferma={n => modifica(q => { q.glass[kind].p = n ?? 0 })} />
                 {(G.type === 'Altro' || !E.GLASS.find(g => g[0] === G.type)?.[1]) && (
-                  <CampoNumero etichetta="Spessore (mm)" passo="0.01" valore={G.t} onConferma={n => modifica(q => { q.glass[kind].t = n ?? 0 })} />
+                  <CampoNumero nonNegativo etichetta="Spessore (mm)" passo="0.01" valore={G.t} onConferma={n => modifica(q => { q.glass[kind].t = n ?? 0 })} />
                 )}
               </div>
               <p className="text-sm text-muted-foreground">
@@ -63,7 +63,7 @@ export default function PassoVetri({ v, listino }: { v: Vetrina; listino: Listin
         })}
         <div className="space-y-2 rounded-xl border bg-white p-4">
           <h2 className="font-semibold">Guarnizione</h2>
-          <div className="max-w-40"><CampoNumero etichetta="€ al metro" passo="0.01" valore={p.prices.gasket} onConferma={n => modifica(q => { q.prices.gasket = n ?? 0 })} /></div>
+          <div className="max-w-40"><CampoNumero nonNegativo etichetta="€ al metro" passo="0.01" valore={p.prices.gasket} onConferma={n => modifica(q => { q.prices.gasket = n ?? 0 })} /></div>
           <p className="text-sm text-muted-foreground">{f1(calc.gask.m)} m in totale (due lati del vetro) · {eur(calc.gask.cost)}</p>
         </div>
       </div>
@@ -82,12 +82,12 @@ export default function PassoVetri({ v, listino }: { v: Vetrina; listino: Listin
               <span className="w-24 shrink-0 text-right font-medium tabular-nums">{eur(a.tot)}</span>
             </div>
             <div className="flex flex-wrap items-center gap-2 pl-7">
-              <div className="w-20"><CampoNumero valore={a.q} onConferma={n => modifica(q => { q.acc[i].q = n ?? 0 })} /></div>
+              <div className="w-20"><CampoNumero nonNegativo valore={a.q} onConferma={n => modifica(q => { q.acc[i].q = n ?? 0 })} /></div>
               <select className="h-11 rounded-md border bg-background px-2 text-base" value={a.m} aria-label="Per"
                 onChange={e => { const m = e.target.value as ModoAccessorio; modifica(q => { q.acc[i].m = m }) }}>
                 {Object.entries(MODI_ACCESSORIO).map(([k, n]) => <option key={k} value={k}>{n}</option>)}
               </select>
-              <div className="w-28"><CampoNumero passo="0.01" valore={a.p} onConferma={n => modifica(q => { q.acc[i].p = n ?? 0 })} /></div>
+              <div className="w-28"><CampoNumero nonNegativo passo="0.01" valore={a.p} onConferma={n => modifica(q => { q.acc[i].p = n ?? 0 })} /></div>
               <span className="text-sm text-muted-foreground">= {a.qt} pz</span>
               <Button variant="ghost" size="icon" className="ml-auto" aria-label="Togli accessorio" onClick={() => modifica(q => { q.acc.splice(i, 1) })}><Trash2 className="size-4" /></Button>
             </div>
