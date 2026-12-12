@@ -520,7 +520,7 @@ export async function trasferisciInPreventivi(
     }
 
     if (destinazione) {
-      await aggiungiRigheRilievoAPreventivo(destinazione.preventivoId, articoli, destinazione.sostituisci ? rilievoId : null)
+      await aggiungiRigheRilievoAPreventivo(destinazione.preventivoId, articoli, destinazione.sostituisci ? { rilievoId } : null)
       return { preventivoId: destinazione.preventivoId, giaTrasferito }
     }
 

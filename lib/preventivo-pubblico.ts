@@ -14,9 +14,9 @@ export function settingsPerCliente(s: Settings | null): Settings | null {
   return pubblici as unknown as Settings
 }
 
-/** Articolo senza costi d'acquisto, posa e calcolo interno FP PRO */
+/** Articolo senza costi d'acquisto, posa e calcolo interno (FP PRO e vetrine inox) */
 export function articoloPerCliente(a: ArticoloPreventivoRow): ArticoloPreventivoRow {
-  const { config_fppro: _calcoloInterno, ...resto } = a
+  const { config_fppro: _calcoloInterno, config_inox: _calcoloInox, ...resto } = a
   return { ...resto, costo_acquisto_unitario: 0, costo_posa: 0, costo_prodotto_bypass: null }
 }
 

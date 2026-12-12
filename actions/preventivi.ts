@@ -11,6 +11,7 @@ import {
 } from '@/lib/pricing'
 import { calcolaTotaliConProvvigione, fattoreProvvigione, togliProvvigione, applicaProvvigione } from '@/lib/provvigione'
 import { generaNumeroPreventivo } from '@/lib/numerazione'
+import { righeDaSostituire, type SostituisciRighe } from '@/lib/inox/trasferimento'
 import { clienteSchema } from '@/lib/validations/clienteSchema'
 import type {
   Preventivo,
@@ -567,8 +568,8 @@ export async function createPreventivo(input: PreventivoInput): Promise<{ id: st
   if (articoliConCosto.length > 0) {
     const { error: artErr } = await supabase.from('articoli_preventivo').insert(
       articoliConCosto.map((a, i) => {
-        const { quota_trasporto: _qt, config_scorrevole, config_su_misura, config_fppro, ...articoloDb } = a
-        return { ...articoloDb, omaggio: a.omaggio ?? false, config_scorrevole: config_scorrevole ?? null, config_su_misura: config_su_misura ?? null, config_fppro: config_fppro ?? null, preventivo_id: prev.id, organization_id: orgId, ordine: i }
+        const { quota_trasporto: _qt, config_scorrevole, config_su_misura, config_fppro, config_inox, ...articoloDb } = a
+        return { ...articoloDb, omaggio: a.omaggio ?? false, config_scorrevole: config_scorrevole ?? null, config_su_misura: config_su_misura ?? null, config_fppro: config_fppro ?? null, config_inox: config_inox ?? null, preventivo_id: prev.id, organization_id: orgId, ordine: i }
       })
     )
     if (artErr) {
@@ -649,8 +650,8 @@ export async function updatePreventivo(
   if (articoliConCosto.length > 0) {
     const { error: artErr } = await supabase.from('articoli_preventivo').insert(
       articoliConCosto.map((a, i) => {
-        const { quota_trasporto: _qt, config_scorrevole, config_su_misura, config_fppro, ...articoloDb } = a
-        return { ...articoloDb, omaggio: a.omaggio ?? false, config_scorrevole: config_scorrevole ?? null, config_su_misura: config_su_misura ?? null, config_fppro: config_fppro ?? null, preventivo_id: id, organization_id: orgId, ordine: i }
+        const { quota_trasporto: _qt, config_scorrevole, config_su_misura, config_fppro, config_inox, ...articoloDb } = a
+        return { ...articoloDb, omaggio: a.omaggio ?? false, config_scorrevole: config_scorrevole ?? null, config_su_misura: config_su_misura ?? null, config_fppro: config_fppro ?? null, config_inox: config_inox ?? null, preventivo_id: id, organization_id: orgId, ordine: i }
       })
     )
     if (artErr) throw new Error(artErr.message)
@@ -890,16 +891,16 @@ export async function copiaArticoloInPreventivo(
 }
 
 /**
- * Righe di un rilievo FP PRO aggiunte a un preventivo esistente (invece di crearne uno nuovo).
+ * Righe di un rilievo FP PRO o di un progetto inox aggiunte a un preventivo esistente (invece di crearne uno nuovo).
  * Le righe arrivano col mio prezzo: si applica la provvigione del preventivo, vanno in fondo e
- * i totali si ricalcolano. sostituisciRilievoId = prima toglie le righe gia' venute da quel
- * rilievo (scelta dell'utente al momento del trasferimento). Le nuove si scrivono PRIMA di
+ * i totali si ricalcolano. sostituisci = prima toglie le righe gia' venute da quel rilievo o
+ * progetto inox (scelta dell'utente al momento del trasferimento). Le nuove si scrivono PRIMA di
  * togliere le vecchie: se l'inserimento fallisce, il preventivo resta com'era.
  */
 export async function aggiungiRigheRilievoAPreventivo(
   preventivoId: string,
   articoli: PreventivoInput['articoli'],
-  sostituisciRilievoId: string | null,
+  sostituisci: SostituisciRighe,
 ): Promise<void> {
   const supabase = await createClient()
   const orgId = await getOrgId()
@@ -912,19 +913,17 @@ export async function aggiungiRigheRilievoAPreventivo(
   }
 
   const { data: esistenti, error: eEs } = await supabase.from('articoli_preventivo')
-    .select('id, ordine, config_fppro').eq('preventivo_id', preventivoId).eq('organization_id', orgId)
+    .select('id, ordine, config_fppro, config_inox').eq('preventivo_id', preventivoId).eq('organization_id', orgId)
   if (eEs) throw new Error(eEs.message)
-  const daTogliere = sostituisciRilievoId
-    ? (esistenti ?? []).filter(r => (r.config_fppro as { rilievoId?: string } | null)?.rilievoId === sostituisciRilievoId).map(r => r.id as string)
-    : []
+  const daTogliere = righeDaSostituire((esistenti ?? []) as { id: string; config_fppro: unknown; config_inox: unknown }[], sostituisci)
   const ordineDa = Math.max(-1, ...(esistenti ?? []).map(r => Number(r.ordine) || 0)) + 1
 
   const righe = applicaProvvigione(articoli, Number(target.provvigione_percentuale) || 0)
   if (righe.length > 0) {
     const { error: insErr } = await supabase.from('articoli_preventivo').insert(
       righe.map((a, i) => {
-        const { quota_trasporto: _qt, config_scorrevole, config_su_misura, config_fppro, ...articoloDb } = a
-        return { ...articoloDb, omaggio: a.omaggio ?? false, config_scorrevole: config_scorrevole ?? null, config_su_misura: config_su_misura ?? null, config_fppro: config_fppro ?? null, preventivo_id: preventivoId, organization_id: orgId, ordine: ordineDa + i }
+        const { quota_trasporto: _qt, config_scorrevole, config_su_misura, config_fppro, config_inox, ...articoloDb } = a
+        return { ...articoloDb, omaggio: a.omaggio ?? false, config_scorrevole: config_scorrevole ?? null, config_su_misura: config_su_misura ?? null, config_fppro: config_fppro ?? null, config_inox: config_inox ?? null, preventivo_id: preventivoId, organization_id: orgId, ordine: ordineDa + i }
       }),
     )
     if (insErr) throw new Error(insErr.message)
