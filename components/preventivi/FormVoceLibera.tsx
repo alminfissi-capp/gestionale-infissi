@@ -175,6 +175,8 @@ export default function FormVoceLibera({ aliquote, initialValues, isEditing, onA
         percentuale_utile_bypass: null,
         // Riga nata da FP PRO: modificando prezzo o descrizione resta il legame con la struttura.
         config_fppro: isEditing ? initialValues?.config_fppro ?? null : null,
+        // Riga nata da una vetrina inox: il calcolo resta (costi e utile del Report interno).
+        config_inox: isEditing ? initialValues?.config_inox ?? null : null,
       }
 
       onAdd(articolo)

@@ -19,6 +19,10 @@ export type ArticoloCosti = Pick<
   config_fppro?: ArticoloPreventivoRow['config_fppro']
   /** ...oppure solo il suo prezzo, letto con `prezzo_fp:config_fppro->calcolo->prezzo` (letture leggere) */
   prezzo_fp?: unknown
+  /** Righe da una vetrina inox: stesso calcolo dei rilievi FP (spec 2026-12-12) */
+  config_inox?: ArticoloPreventivoRow['config_inox']
+  /** ...oppure solo il suo prezzo, letto con `prezzo_inox:config_inox->calcolo->prezzo` */
+  prezzo_inox?: unknown
 }
 
 /**
@@ -27,8 +31,8 @@ export type ArticoloCosti = Pick<
  * nell'utile, che deve restare quello del rilievo (% sul costo industriale).
  */
 function speseFp(a: ArticoloCosti): number | null {
-  const calcolo = a.config_fppro?.calcolo as { prezzo?: unknown } | undefined
-  const p = (a.prezzo_fp ?? calcolo?.prezzo) as Record<string, unknown> | null | undefined
+  const calcolo = (a.config_fppro?.calcolo ?? a.config_inox?.calcolo) as { prezzo?: unknown } | undefined
+  const p = (a.prezzo_fp ?? a.prezzo_inox ?? calcolo?.prezzo) as Record<string, unknown> | null | undefined
   if (!p || typeof p !== 'object') return null
   const n = (k: string) => (typeof p[k] === 'number' && Number.isFinite(p[k]) ? (p[k] as number) : null)
   const [puro, industriale, provvigione, speseVarie] = [n('costoPuro'), n('costoIndustriale'), n('provvigione'), n('speseVarie')]

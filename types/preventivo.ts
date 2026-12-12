@@ -116,6 +116,8 @@ export type ArticoloPreventivoRow = {
   config_su_misura?: ConfigSuMisuraArticolo | null
   /** Riga nata da una struttura di FP PRO (rilievo + calcolo): resta 'libera', serve all'esportazione in FP PRO */
   config_fppro?: Record<string, unknown> | null
+  /** Riga nata da una vetrina inox (Rilievi e progettazione): progetto, minuti e calcolo, vedi ConfigInoxRiga */
+  config_inox?: Record<string, unknown> | null
 }
 
 // Articolo durante la compilazione del wizard (non ancora salvato)

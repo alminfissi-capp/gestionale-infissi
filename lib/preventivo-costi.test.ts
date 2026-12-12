@@ -113,6 +113,23 @@ describe('righe da un rilievo FP PRO', () => {
   })
 })
 
+describe('righe da una vetrina inox', () => {
+  const prezzo = { costoLavoro: 140, costoPuro: 507.8, costoIndustriale: 523.04, utile: 183.06, provvigione: 7.13, speseVarie: 28.53, imponibile: 741.76 }
+  const riga = (over: Partial<ArticoloCosti> = {}): ArticoloCosti => ({
+    tipo: 'libera', quantita: 2, costo_acquisto_unitario: 367.8, costo_posa: 140, config_su_misura: null, config_scorrevole: null,
+    config_inox: { calcolo: { prezzo } }, ...over,
+  })
+  it('stesse spese di una riga FP con gli stessi numeri', () => {
+    expect(costiArticolo(riga()).spese).toBeCloseTo(15.24 + 7.13 + 28.53, 2)
+  })
+  it("l'utile del preventivo torna quello della vetrina", () => {
+    expect(calcolaCostiPreventivo([riga()], 741.76 * 2, 0).utile).toBeCloseTo(183.06 * 2, 2)
+  })
+  it('anche con il solo prezzo letto in modo leggero', () => {
+    expect(costiArticolo(riga({ config_inox: undefined, prezzo_inox: prezzo })).spese).toBeCloseTo(50.9, 2)
+  })
+})
+
 describe('calcolaCostiPreventivo con provvigione', () => {
   const vuota: ArticoloCosti = {
     tipo: 'libera', quantita: 1, costo_acquisto_unitario: 0, costo_posa: 0,

@@ -7,7 +7,7 @@ const prev = {
   id: 'p1', numero: '1/2026', totale_finale: 1220, totale_costi_acquisto: 600,
   provvigione_percentuale: 5, provvigione_importo: 50, provvigione_importo_fisso: null,
   token_conferma: 'segreto', firma_documento_id: 'doc1', firma_signing_url: 'https://firma', firma_stato: 'in_attesa',
-  articoli: [{ id: 'a1', descrizione: 'Finestra', prezzo_unitario: 500, costo_acquisto_unitario: 300, costo_posa: 40, costo_prodotto_bypass: 280, config_fppro: { calcolo: { utile: 100 } } }],
+  articoli: [{ id: 'a1', descrizione: 'Finestra', prezzo_unitario: 500, costo_acquisto_unitario: 300, costo_posa: 40, costo_prodotto_bypass: 280, config_fppro: { calcolo: { utile: 100 } }, config_inox: { calcolo: { utile: 90 } } }],
   cataloghi_allegati_data: [], allegati_pdf_data: [], allegati_calcoli_data: [],
 } as unknown as PreventivoCompleto
 
@@ -23,6 +23,7 @@ describe('preventivo per il cliente', () => {
     expect(a.costo_posa).toBe(0)
     expect(a.costo_prodotto_bypass).toBeNull()
     expect('config_fppro' in a).toBe(false)
+    expect('config_inox' in a).toBe(false)
   })
 
   it('tiene quello che il documento mostra', () => {

@@ -25,7 +25,7 @@ export const MODULO_LABELS: Record<ModuloApp, string> = {
   clienti:      'Clienti',
   listini:      'Listini',
   cataloghi:    'Cataloghi e Brochure',
-  rilievo:      'Rilievo Misure',
+  rilievo:      'Rilievi e progettazione',
   magazzino:    'Magazzino',
   commesse:     'Commesse',
   dipendenti:   'Dipendenti',
