@@ -9,7 +9,7 @@ import DialogForma from '@/components/rilievo/DialogForma'
 import DialogFormeStandard from '@/components/rilievo/DialogFormeStandard'
 import ListeBreviFp from '@/components/rilievo-fp/ListeBreviFp'
 import SerieAccessoriImpostazioni from '@/components/rilievo/SerieAccessoriImpostazioni'
-import ListinoInox from '@/components/inox/ListinoInox'
+import ArchivioInox from '@/components/inox/archivio/ArchivioInox'
 import type { FormaSerramentoDb } from '@/types/rilievo'
 import { shapeToPath } from '@/types/rilievo'
 import { deleteForma, toggleFormaAttiva } from '@/actions/rilievo'
@@ -83,7 +83,7 @@ export default function ImpostazioniRilievo({ forme: formeInit }: Props) {
         <div className="flex items-center justify-between">
           <div>
             <h1 className="text-xl font-bold text-gray-900">Impostazioni rilievo</h1>
-            <p className="text-sm text-gray-500 mt-0.5">Forme serramento, liste brevi di colori e vetri, serie e cartelle di accessori, listino inox</p>
+            <p className="text-sm text-gray-500 mt-0.5">Forme serramento, liste brevi di colori e vetri, serie e cartelle di accessori, archivio inox</p>
           </div>
           {tab === 'forme' && (
             <div className="flex gap-2">
@@ -120,7 +120,7 @@ export default function ImpostazioniRilievo({ forme: formeInit }: Props) {
             onClick={() => setTab('inox')}
             className={`px-3 py-1.5 rounded-md text-sm font-medium transition-colors ${tab === 'inox' ? 'bg-gray-900 text-white' : 'text-gray-600 hover:bg-gray-100'}`}
           >
-            Listino inox
+            Archivio inox
           </button>
         </div>
       </div>
@@ -130,7 +130,7 @@ export default function ImpostazioniRilievo({ forme: formeInit }: Props) {
           <ListeBreviFp />
         ) : null}
         {tab === 'serie' && <SerieAccessoriImpostazioni />}
-        {tab === 'inox' && <ListinoInox />}
+        {tab === 'inox' && <ArchivioInox />}
         {tab === 'forme' && (forme.length === 0 ? (
           <div className="flex flex-col items-center justify-center h-full text-center text-gray-400 select-none px-8">
             <p className="text-sm font-medium mb-1">Nessuna forma configurata</p>

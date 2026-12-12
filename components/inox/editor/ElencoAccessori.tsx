@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { InoxEngine as E, type ModoAccessorio } from '@/lib/inox/motore'
 import type { ListinoInox } from '@/types/inox'
-import { MODI_ACCESSORIO } from '../ListinoInox'
+import { MODI_ACCESSORIO } from '../archivio/modi'
 import CampoNumero from './CampoNumero'
 import type { Vetrina } from './useVetrina'
 
