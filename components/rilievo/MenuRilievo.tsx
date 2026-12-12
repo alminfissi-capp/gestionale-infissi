@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { Database, Zap } from 'lucide-react'
+import { Database, Store, Zap } from 'lucide-react'
 
 const VOCI = [
   {
@@ -11,6 +11,14 @@ const VOCI = [
     descrizione: 'Voci da strutture FP PRO o disegnate, funziona anche senza rete',
     color: 'text-orange-600',
     bg: 'bg-orange-50 hover:bg-orange-100 border-orange-200',
+  },
+  {
+    href: '/rilievo/inox',
+    icon: Store,
+    titolo: 'Vetrine inox',
+    descrizione: 'Vetrine e porte in tubolare inox: disegno, tagli e costi',
+    color: 'text-slate-700',
+    bg: 'bg-slate-50 hover:bg-slate-100 border-slate-300',
   },
   {
     href: '/rilievo/impostazioni',
@@ -25,7 +33,7 @@ const VOCI = [
 export default function MenuRilievo() {
   return (
     <div className="p-6 max-w-2xl mx-auto">
-      <h1 className="text-2xl font-bold text-gray-900 mb-1">Rilievo misure cantiere</h1>
+      <h1 className="text-2xl font-bold text-gray-900 mb-1">Rilievi e progettazione</h1>
       <p className="text-sm text-gray-500 mb-8">Seleziona un&apos;operazione</p>
 
       <div className="flex flex-col gap-4">

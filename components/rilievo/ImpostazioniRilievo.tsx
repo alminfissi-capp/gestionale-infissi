@@ -76,7 +76,7 @@ export default function ImpostazioniRilievo({ forme: formeInit }: Props) {
         <Button variant="ghost" size="sm" asChild className="-ml-2 mb-3">
           <Link href="/rilievo">
             <ChevronLeft className="h-4 w-4" />
-            Rilievo misure
+            Rilievi e progettazione
           </Link>
         </Button>
         <div className="flex items-center justify-between">

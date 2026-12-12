@@ -49,7 +49,7 @@ const NAV_ITEMS: NavItem[] = [
   { href: '/clienti',             label: 'Gestione Clienti',    icon: Users,           modulo: 'clienti' },
   { href: '/listini',             label: 'Gestione Listini',    icon: BookOpen,        modulo: 'listini' },
   { href: '/cataloghi',           label: 'Cataloghi e Brochure',icon: FolderOpen,      modulo: 'cataloghi' },
-  { href: '/rilievo',             label: 'Rilievo Misure',      icon: Ruler,           modulo: 'rilievo' },
+  { href: '/rilievo',             label: 'Rilievi e progettazione', icon: Ruler,           modulo: 'rilievo' },
   { href: '/catalogo-fp',         label: 'Catalogo FP PRO',     icon: Library,         modulo: 'rilievo' },
   { href: '/magazzino',           label: 'Magazzino',           icon: Warehouse,       modulo: 'magazzino' },
   { href: '/commesse',            label: 'Commesse / Scadenze', icon: Briefcase,       modulo: 'commesse' },
