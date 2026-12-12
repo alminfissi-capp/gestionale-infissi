@@ -63,3 +63,10 @@ export function proposteTubi(
   }
   return [...scelte.values()]
 }
+
+/** Filtro PostgREST .or() su codice o descrizione; valori tra virgolette per tenere le virgole dei codici ESP */
+export function filtroRicercaEsp(testo: string): string | null {
+  const t = testo.replace(/["\%_*()]/g, ' ').replace(/\s+/g, ' ').trim()
+  if (!t) return null
+  return ['codice', 'descrizione'].map(c => `${c}.ilike."%${t}%"`).join(',')
+}

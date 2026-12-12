@@ -8,7 +8,9 @@ import { Loader2, Plus, Save, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import CampoNumero from '@/components/inox/editor/CampoNumero'
-import { getListinoInox, salvaListinoInox } from '@/actions/inox'
+import { getListinoInox } from '@/actions/inox'
+import { salvaImpostazioniInox } from '@/actions/inox-archivio'
+import { impostazioniDaListino } from '@/lib/inox/archivio'
 import { InoxEngine as E, type Finitura, type ModoAccessorio } from '@/lib/inox/motore'
 import SceltaTubo from './SceltaTubo'
 import type { ListinoInox as Listino } from '@/types/inox'
@@ -41,7 +43,7 @@ export default function ListinoInox() {
   const cambia = (fn: (x: Listino) => void) => setL(prev => { if (!prev) return prev; const x = E.util.clone(prev); fn(x); return x })
   const salva = async () => {
     setSalvando(true)
-    const r = await salvaListinoInox(l)
+    const r = await salvaImpostazioniInox(impostazioniDaListino(l))
     setSalvando(false)
     if ('errore' in r) toast.error(r.errore)
     else toast.success('Listino inox salvato')

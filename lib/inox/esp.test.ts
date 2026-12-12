@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { costoAlMetro, leggiTubolare, proposteTubi, tuboDelMotore } from '@/lib/inox/esp'
+import { costoAlMetro, filtroRicercaEsp, leggiTubolare, proposteTubi, tuboDelMotore } from '@/lib/inox/esp'
 
 describe('leggiTubolare', () => {
   it('quadro grezzo e rettangolo satinato con virgola', () => {
@@ -51,5 +51,13 @@ describe('proposteTubi', () => {
   })
   it('salta i tubi già in archivio', () => {
     expect(proposteTubi(cat, [{ tubo: '20x20x2', finitura: 'sat' }]).map(x => x.codice)).toEqual(['AI4TQ202'])
+  })
+})
+
+describe('filtroRicercaEsp', () => {
+  it('tiene la virgola dei codici, toglie i caratteri che rompono il filtro', () => {
+    expect(filtroRicercaEsp('AI4TRS50201,5')).toBe('codice.ilike."%AI4TRS50201,5%",descrizione.ilike."%AI4TRS50201,5%"')
+    expect(filtroRicercaEsp(' cer"niera\ 50% ')).toBe('codice.ilike."%cer niera 50%",descrizione.ilike."%cer niera 50%"')
+    expect(filtroRicercaEsp('  ')).toBeNull()
   })
 })
