@@ -15,6 +15,7 @@ import type { ProfiloCalcolo } from '@/lib/fppro/calcolo/tipi'
 import type { ListinoInox, VetrinaInoxRow } from '@/types/inox'
 import CampoNumero from './CampoNumero'
 import PassoForma from './PassoForma'
+import PassoTubi from './PassoTubi'
 import { useVetrina, type StatoSalvataggio } from './useVetrina'
 
 const PASSI = [
@@ -88,7 +89,8 @@ export default function EditorVetrina({ vetrina, progettoId, progettoNome, profi
           </div>
         )}
         {passo === 'forma' && <PassoForma v={v} selC={selC} onSeleziona={setSelC} />}
-        {passo !== 'forma' && <p className="text-muted-foreground">In costruzione.</p>}
+        {passo === 'tubi' && <PassoTubi v={v} />}
+        {(passo === 'vetri' || passo === 'costi') && <p className="text-muted-foreground">In costruzione.</p>}
       </div>
 
       <div className="sticky bottom-0 z-20 border-t bg-white/95 p-3 backdrop-blur">
