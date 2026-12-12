@@ -16,6 +16,7 @@ import type { ListinoInox, VetrinaInoxRow } from '@/types/inox'
 import CampoNumero from './CampoNumero'
 import PassoForma from './PassoForma'
 import PassoTubi from './PassoTubi'
+import PassoVetri from './PassoVetri'
 import { useVetrina, type StatoSalvataggio } from './useVetrina'
 
 const PASSI = [
@@ -40,7 +41,7 @@ export interface PropsEditorVetrina {
   profilo: ProfiloCalcolo | null
 }
 
-export default function EditorVetrina({ vetrina, progettoId, progettoNome, profilo }: PropsEditorVetrina) {
+export default function EditorVetrina({ vetrina, progettoId, progettoNome, listino, profilo }: PropsEditorVetrina) {
   const router = useRouter()
   const pathname = usePathname()
   const ricerca = useSearchParams()
@@ -90,7 +91,8 @@ export default function EditorVetrina({ vetrina, progettoId, progettoNome, profi
         )}
         {passo === 'forma' && <PassoForma v={v} selC={selC} onSeleziona={setSelC} />}
         {passo === 'tubi' && <PassoTubi v={v} />}
-        {(passo === 'vetri' || passo === 'costi') && <p className="text-muted-foreground">In costruzione.</p>}
+        {passo === 'vetri' && <PassoVetri v={v} listino={listino} />}
+        {passo === 'costi' && <p className="text-muted-foreground">In costruzione.</p>}
       </div>
 
       <div className="sticky bottom-0 z-20 border-t bg-white/95 p-3 backdrop-blur">
