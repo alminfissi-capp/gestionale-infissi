@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { InoxEngine as E, type NodoId } from '@/lib/inox/motore'
-import { applicaFinitura, finituraGenerale, tubiConFinitura } from '@/lib/inox/finitura'
+import { applicaFinitura, finituraGenerale, nodiDaMostrare, tubiConFinitura, tuttiCon } from '@/lib/inox/finitura'
 
 describe('finitura generale', () => {
   it("progetto di esempio: dice quello che c'è nei nodi usati", () => {
@@ -33,5 +33,37 @@ describe('finitura generale', () => {
     const sat = E.calc(p).mProf
     applicaFinitura(p, 'grezzo')
     expect(E.calc(p).mProf).toBeLessThan(sat)
+  })
+})
+
+describe('montanti tagliati anche senza ante accanto (revisione)', () => {
+  const dueFissi = () => {
+    const p = E.migrate(E.defaultProject())
+    p.frame.cols[0].rows[0].type = 'F'
+    E.ops.splitV(p, p.frame.cols[0].rows[0].id)
+    applicaFinitura(p, 'sat')
+    return p
+  }
+  it('il montante grezzo del nodo MA conta: finiture miste', () => {
+    const p = dueFissi()
+    expect(E.usedNodes(p).MA).toBe(false) // il motore non lo segna, ma lo taglia
+    expect(p.nodes.MA.items.some(i => i.role === 'montante')).toBe(true)
+    for (const i of p.nodes.MA.items) i.fin = 'grezzo'
+    expect(finituraGenerale(p)).toBe('miste')
+    expect(tubiConFinitura(p, 'grezzo')).toBeGreaterThan(0)
+  })
+  it('il nodo MA si mostra in Progettazione quando ci sono montanti o traversi', () => {
+    const p = dueFissi()
+    expect(nodiDaMostrare(p)).toContain('MA')
+    expect(nodiDaMostrare(E.migrate(E.defaultProject()))).not.toContain('MA')
+  })
+})
+
+describe('tuttiCon', () => {
+  it('basta un tubo diverso in qualsiasi nodo per dire di no', () => {
+    const p = E.migrate(E.defaultProject()); applicaFinitura(p, 'sat')
+    expect(tuttiCon(p, 'sat')).toBe(true)
+    p.nodes.MA.items[0].fin = 'grezzo'
+    expect(tuttiCon(p, 'sat')).toBe(false)
   })
 })

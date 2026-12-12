@@ -4,9 +4,29 @@ import { InoxEngine as E, type Finitura, type NodoId, type ProgettoInox } from '
 
 export type FinituraGenerale = Finitura | 'miste'
 
+// Il motore taglia i montanti del nodo MA per ogni montante e traverso intermedio, anche quando
+// usedNodes non segna MA (nessuna anta accanto): quei tubi sono nel prezzo e vanno contati.
+const conMontanti = (p: ProgettoInox) => { const L = E.layout(p); return L.mullions.length > 0 || L.transoms.length > 0 }
+
+/** Nodi da mostrare in Progettazione: quelli del disegno, piu' MA se ci sono montanti o traversi */
+export function nodiDaMostrare(p: ProgettoInox): NodoId[] {
+  const usati = E.usedNodes(p)
+  return (Object.keys(E.NODES) as NodoId[]).filter(k => usati[k] || (k === 'MA' && conMontanti(p)))
+}
+
+/** I tubi che finiscono davvero nei tagli e nel prezzo */
 const tubiUsati = (p: ProgettoInox) => {
   const usati = E.usedNodes(p)
-  return (Object.keys(p.nodes) as NodoId[]).filter(k => usati[k]).flatMap(k => p.nodes[k].items)
+  return (Object.keys(p.nodes) as NodoId[]).flatMap(k => {
+    if (usati[k]) return p.nodes[k].items
+    if (k === 'MA' && conMontanti(p)) return p.nodes.MA.items.filter(i => i.role === 'montante')
+    return []
+  })
+}
+
+/** Vero se tutti i tubi di tutti i nodi hanno gia' la finitura f (premere non cambierebbe niente) */
+export function tuttiCon(p: ProgettoInox, f: Finitura): boolean {
+  return Object.values(p.nodes).every(n => n.items.every(i => i.fin === f))
 }
 
 export function finituraGenerale(p: ProgettoInox): FinituraGenerale {

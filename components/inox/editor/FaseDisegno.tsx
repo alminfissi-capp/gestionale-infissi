@@ -64,8 +64,8 @@ export default function FaseDisegno({ v, listino, selC, onSeleziona, avvisi }: {
   }
 
   return (
-    <div className="gap-3 lg:grid lg:h-full lg:grid-cols-[3fr_2fr]">
-      <div className="sticky top-0 z-10 h-[45dvh] rounded-xl border bg-white p-2 lg:static lg:h-full lg:min-h-0">
+    <div className="group/fase gap-3 lg:grid lg:h-full lg:grid-cols-[3fr_2fr]">
+      <div className="sticky top-0 z-10 h-[min(45dvh,22rem)] group-has-[input:focus]/fase:static max-lg:landscape:static rounded-xl border bg-white p-2 lg:static lg:h-full lg:min-h-0">
         <SvgMotore svg={svg} className="h-full" onPointerDown={giu} onPointerMove={muovi} onPointerUp={su} />
       </div>
 

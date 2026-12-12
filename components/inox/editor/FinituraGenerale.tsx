@@ -2,7 +2,7 @@
 
 // Finitura generale dei tubi (Fase 1): vale per tutti; poi in Progettazione si cambia tubo per tubo.
 // Non e' salvata: si ricava dai tubi. Con finiture miste chiede prima di cambiarle tutte.
-import { applicaFinitura, finituraGenerale, tubiConFinitura } from '@/lib/inox/finitura'
+import { applicaFinitura, finituraGenerale, tubiConFinitura, tuttiCon } from '@/lib/inox/finitura'
 import type { Finitura } from '@/lib/inox/motore'
 import type { Vetrina } from './useVetrina'
 
@@ -16,7 +16,7 @@ export default function FinituraGenerale({ v }: { v: Vetrina }) {
   const grezzi = tubiConFinitura(v.p, 'grezzo')
 
   const scegli = (f: Finitura) => {
-    if (attuale === f) return
+    if (tuttiCon(v.p, f)) return
     if (attuale === 'miste') {
       const altra: Finitura = f === 'sat' ? 'grezzo' : 'sat'
       const n = tubiConFinitura(v.p, altra)

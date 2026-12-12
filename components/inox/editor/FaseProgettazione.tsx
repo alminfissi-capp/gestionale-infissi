@@ -14,11 +14,10 @@ import DisegnoSezione, { type Vista } from './DisegnoSezione'
 import Avvisi from './Avvisi'
 import Guarnizione from './Guarnizione'
 import VetroNodo from './VetroNodo'
-import { finituraGenerale } from '@/lib/inox/finitura'
+import { finituraGenerale, nodiDaMostrare } from '@/lib/inox/finitura'
 import type { Vetrina } from './useVetrina'
 
 const COLORI_RUOLO: Record<Ruolo, string> = { telaio: '#6d7f8d', anta: '#a9b5bf', fermavetro: '#d7dee3', montante: '#8794a0', riporto: '#e0a526' }
-const NODI = Object.keys(E.NODES) as NodoId[]
 
 const sovrapposti = (p: ProgettoInox, node: NodoId) => E.contacts(E.nodeRects(p, node), p.view.tolMax).some(c => c.t === 'int')
 
@@ -28,7 +27,7 @@ function Riga({ a, b }: { a: string; b: string }) {
 
 export default function FaseProgettazione({ v, avvisi }: { v: Vetrina; avvisi: string[] }) {
   const { p, modifica } = v
-  const usati = NODI.filter(k => E.usedNodes(p)[k])
+  const usati = nodiDaMostrare(p)
   const [nodoScelto, setNodo] = useState<NodoId>('TA')
   const node = usati.includes(nodoScelto) ? nodoScelto : usati[0]
   const [sel, setSel] = useState<number | null>(null)
@@ -84,15 +83,17 @@ export default function FaseProgettazione({ v, avvisi }: { v: Vetrina; avvisi: s
   const scelto = items.find(i => i.id === sel) ?? null
 
   return (
-    <div className="gap-3 lg:grid lg:h-full lg:grid-cols-[minmax(16rem,1fr)_2fr_minmax(16rem,1fr)]">
+    // Da xl tre colonne (sezioni | nodo | tubo scelto); tra lg e xl, con la barra laterale aperta, le tre
+    // colonne lascerebbero il nodo largo pochi centimetri: nodo a sinistra, i due pannelli impilati a destra.
+    <div className="group/fase gap-3 lg:grid lg:h-full lg:grid-cols-[3fr_2fr] lg:grid-rows-2 xl:grid-cols-[minmax(16rem,1fr)_2fr_minmax(16rem,1fr)] xl:grid-rows-1">
       {/* Centro (primo nel DOM per lo sticky sotto lg): la sezione ferma */}
-      <div className="sticky top-0 z-10 flex h-[45dvh] flex-col gap-1 bg-slate-50 lg:static lg:order-2 lg:h-full lg:min-h-0">
+      <div className="sticky top-0 z-10 h-[min(45dvh,22rem)] group-has-[input:focus]/fase:static max-lg:landscape:static flex flex-col gap-1 bg-slate-50 lg:static lg:col-start-1 lg:row-span-2 lg:row-start-1 lg:h-full lg:min-h-0 xl:col-start-2 xl:row-span-1">
         <DisegnoSezione v={v} node={node} sel={sel} onSel={setSel} vista={viste[node]} onVista={onVista} className="min-h-0 flex-1" />
         <p className="hidden shrink-0 text-xs text-muted-foreground lg:block">Trascina i tubi e il vetro. Trascina il fondo per spostare la vista, rotella o pulsanti per lo zoom. Frecce per spostare il tubo scelto di 0,5 mm (Maiusc: 5 mm).</p>
       </div>
 
       {/* Sinistra: nodi e tubi */}
-      <div className="mt-3 space-y-3 lg:order-1 lg:mt-0 lg:min-h-0 lg:overflow-y-auto lg:pr-1">
+      <div className="mt-3 space-y-3 lg:col-start-2 lg:row-start-1 lg:mt-0 lg:min-h-0 lg:overflow-y-auto lg:pr-1 xl:col-start-1">
         <div className="space-y-2 rounded-xl border bg-white p-3">
           <h2 className="font-semibold">Sezioni</h2>
           <div className="flex flex-wrap gap-1.5">
@@ -157,7 +158,7 @@ export default function FaseProgettazione({ v, avvisi }: { v: Vetrina; avvisi: s
       </div>
 
       {/* Destra: tubo scelto, vetro, guarnizione, quote e contatti */}
-      <div className="mt-3 space-y-3 lg:order-3 lg:mt-0 lg:min-h-0 lg:overflow-y-auto lg:pr-1">
+      <div className="mt-3 space-y-3 lg:col-start-2 lg:row-start-2 lg:mt-0 lg:min-h-0 lg:overflow-y-auto lg:pr-1 xl:col-start-3 xl:row-start-1">
         <Avvisi avvisi={avvisi} />
         <div className="space-y-2 rounded-xl border bg-white p-3">
           <h2 className="font-semibold">Tubo selezionato</h2>
