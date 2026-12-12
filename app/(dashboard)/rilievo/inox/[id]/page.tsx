@@ -3,6 +3,7 @@ import { requireAccesso } from '@/lib/permessi'
 import { getProfiloCalcoloInox, getProgettoInox } from '@/actions/inox'
 import { getProfiliCalcoloFp } from '@/actions/calcolo-fp'
 import SchedaProgettoInox from '@/components/inox/SchedaProgettoInox'
+import DocumentiOfficina from '@/components/inox/DocumentiOfficina'
 
 export const metadata = { title: 'Progetto inox' }
 
@@ -21,6 +22,7 @@ export default async function ProgettoInoxPage({ params }: { params: Promise<{ i
       vetrine={dati.vetrine}
       profili={'errore' in profili ? [] : profili}
       profilo={'errore' in profilo ? null : profilo.profilo}
+      azioni={dati.vetrine.length > 0 ? <DocumentiOfficina progettoId={id} /> : null}
     />
   )
 }
