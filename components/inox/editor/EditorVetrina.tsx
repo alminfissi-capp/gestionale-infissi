@@ -54,7 +54,8 @@ export default function EditorVetrina({ vetrina, progettoId, progettoNome, listi
     router.push(`/rilievo/inox/${progettoId}`)
     router.refresh()
   }
-  const vai = (k: PassoEditor) => { router.replace(`${pathname}?passo=${k}`, { scroll: false }); window.scrollTo(0, 0) }
+  // Cambiando passo si torna in cima: chi scorre non e' la finestra ma il <main> di LayoutShell
+  const vai = (k: PassoEditor) => { router.replace(`${pathname}?passo=${k}`, { scroll: false }); document.querySelector('main')?.scrollTo(0, 0) }
 
   const v = useVetrina({ id: vetrina.id, progetto: vetrina.progetto, minuti: vetrina.minuti, posizione: vetrina.posizione, quantita: vetrina.quantita })
   const [selScelta, setSelC] = useState<number>(() => E.migrate(vetrina.progetto).frame.cols[0].rows[0].id)
@@ -77,6 +78,7 @@ export default function EditorVetrina({ vetrina, progettoId, progettoNome, listi
           <div className="w-24">
             <CampoNumero etichetta="Quantità" valore={v.quantita} onConferma={n => v.setQuantita(Math.max(1, Math.round(n ?? 1)))} />
           </div>
+          <div className="self-center"><Stato s={v.stato} /></div>
           <nav className="grid w-full grid-cols-3 gap-1.5 xl:w-auto">
             {PASSI.map((x, i) => (
               <button key={x.k} type="button" onClick={() => vai(x.k)}
@@ -86,7 +88,6 @@ export default function EditorVetrina({ vetrina, progettoId, progettoNome, listi
               </button>
             ))}
           </nav>
-          <div className="ml-auto self-center"><Stato s={v.stato} /></div>
         </div>
       </div>
 

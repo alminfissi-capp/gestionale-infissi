@@ -27,7 +27,7 @@ export default function FinituraGenerale({ v }: { v: Vetrina }) {
 
   return (
     <div className="space-y-2 rounded-xl border bg-white p-4">
-      <h2 className="font-semibold">Tubi</h2>
+      <h2 className="font-semibold">Finitura dei tubi</h2>
       <div className="grid grid-cols-2 gap-2">
         {(['sat', 'grezzo'] as const).map(f => (
           <button key={f} type="button" onClick={() => scegli(f)}
