@@ -33,13 +33,15 @@ type Trascina =
   | { k: 'grp'; sgn: number; p0: { x: number; y: number }; a0: number; partenza: ProgettoInox; mosso: boolean }
   | { k: 'pan'; c0: { x: number; y: number }; v0: Vista }
 
-export default function DisegnoSezione({ v, node, sel, onSel, vista, onVista }: {
+export default function DisegnoSezione({ v, node, sel, onSel, vista, onVista, className = 'h-[55vh] min-h-72' }: {
   v: Vetrina
   node: NodoId
   sel: number | null
   onSel: (id: number | null) => void
   vista: Vista | undefined
   onVista: (vista: Vista) => void
+  /** Altezza del riquadro (h-full dentro una fase a disegno fermo) */
+  className?: string
 }) {
   const { p, modifica, registraPasso } = v
   const [contenitore, setContenitore] = useState<HTMLDivElement | null>(null)
@@ -148,8 +150,8 @@ export default function DisegnoSezione({ v, node, sel, onSel, vista, onVista }: 
   }
 
   return (
-    <div className="relative">
-      <div ref={setContenitore} className="h-[55vh] min-h-72 touch-none select-none overflow-hidden rounded-lg border bg-white" style={COLORI_DISEGNO}
+    <div className={`relative ${className}`}>
+      <div ref={setContenitore} className="size-full touch-none select-none overflow-hidden rounded-lg border bg-white" style={COLORI_DISEGNO}
         onPointerDown={giu} onPointerMove={muovi} onPointerUp={su} onPointerCancel={su} onWheel={rotella}>
         <svg xmlns="http://www.w3.org/2000/svg" className="block size-full" viewBox={`${vv.x} ${vv.y} ${vv.w} ${vv.h}`} dangerouslySetInnerHTML={{ __html: interno }} />
       </div>
