@@ -16,6 +16,8 @@ const eslintConfig = defineConfig([
     // dentro public/, `sw.js` lo rigenera Serwist a ogni build (ed e' gitignorato).
     // Lintarli produceva 1647 problemi su 1743, seppellendo quelli veri.
     "public/**",
+    // Motore inox copiato dal pacchetto originale senza toccarne la logica (spec 2026-12-12).
+    "lib/inox/motore/*.js",
   ]),
   {
     // `<Image>` di @react-pdf/renderer disegna dentro un PDF, non nel DOM: non
