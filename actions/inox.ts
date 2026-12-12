@@ -9,7 +9,8 @@ import { requireAccesso } from '@/lib/permessi'
 import { selectAll } from '@/lib/supabase/paginate'
 import { intervalloPagina } from '@/lib/paginazione'
 import { applicaListino, listinoIniziale, nuovaVetrina } from '@/lib/inox/listino'
-import { calcolaVetrina, profiloConPercentuali, tipologiaRiga } from '@/lib/inox/costi'
+import { calcolaVetrina, prezzoUnitarioRiga, profiloConPercentuali, tipologiaRiga } from '@/lib/inox/costi'
+import { normalizzaProgetto } from '@/lib/inox/normalizza'
 import { noteRigaInox } from '@/lib/inox/trasferimento'
 import { clienteDelRilievo } from '@/lib/fppro/calcolo/trasferimento'
 import { aggiungiRigheRilievoAPreventivo, createPreventivo } from '@/actions/preventivi'
@@ -110,7 +111,7 @@ async function profiloPredefinito(supabase: Supabase, orgId: string): Promise<nu
 }
 
 const imponibileVetrina = (v: Pick<VetrinaInoxRow, 'progetto' | 'minuti' | 'quantita'>, profilo: ProfiloCalcolo | null) =>
-  profilo ? calcolaVetrina(v.progetto, v.minuti, profilo).voce.prezzo.imponibile * (v.quantita || 1) : 0
+  profilo ? prezzoUnitarioRiga(calcolaVetrina(v.progetto, v.minuti, profilo).voce.prezzo.imponibile) * (v.quantita || 1) : 0
 
 /* ---------------- progetti ---------------- */
 
@@ -216,15 +217,18 @@ export async function aggiornaPrezziDalListino(id: string): Esito {
     const listino = await getListinoInox()
     if ('errore' in listino) return listino
     const ora = new Date().toISOString()
-    const { error } = await supabase.from('inox_progetti').update({ listino, updated_at: ora }).eq('organization_id', orgId).eq('id', id)
-    controlla(error)
     const { data: vetrine, error: eV } = await supabase.from('inox_vetrine').select('id, progetto').eq('organization_id', orgId).eq('progetto_id', id)
     controlla(eV)
-    for (const v of vetrine ?? []) {
-      const { error: eU } = await supabase.from('inox_vetrine').update({ progetto: applicaListino(v.progetto as ProgettoInox, listino), updated_at: ora })
-        .eq('organization_id', orgId).eq('id', v.id as string)
+    // Prima si calcolano tutte (un JSON rotto ferma tutto prima di scrivere), poi le vetrine,
+    // per ultimo il listino del progetto: se una scrittura fallisce, il progetto dice ancora "vecchio".
+    const nuove = (vetrine ?? []).map(v => ({ id: v.id as string, progetto: applicaListino(v.progetto as ProgettoInox, listino) }))
+    for (const v of nuove) {
+      const { error: eU } = await supabase.from('inox_vetrine').update({ progetto: v.progetto, updated_at: ora })
+        .eq('organization_id', orgId).eq('id', v.id)
       controlla(eU)
     }
+    const { error } = await supabase.from('inox_progetti').update({ listino, updated_at: ora }).eq('organization_id', orgId).eq('id', id)
+    controlla(error)
     return { ok: true }
   } catch (e) {
     return { errore: messaggio(e, 'Prezzi non aggiornati') }
@@ -325,7 +329,8 @@ export async function salvaVetrina(id: string, campi: Partial<{ progetto: Proget
     const supabase = await createClient()
     const orgId = await getOrgId()
     const updated_at = new Date().toISOString()
-    const { data, error } = await supabase.from('inox_vetrine').update({ ...campi, updated_at }).eq('organization_id', orgId).eq('id', id).select('progetto_id').maybeSingle()
+    const pulito = campi.progetto === undefined ? campi : { ...campi, progetto: normalizzaProgetto(campi.progetto) }
+    const { data, error } = await supabase.from('inox_vetrine').update({ ...pulito, updated_at }).eq('organization_id', orgId).eq('id', id).select('progetto_id').maybeSingle()
     controlla(error)
     if (!data) return { errore: 'Vetrina non trovata' }
     await toccaProgetto(supabase, orgId, data.progetto_id as string)
@@ -400,7 +405,7 @@ export async function trasferisciInoxInPreventivi(
       const p = E.migrate(v.progetto)
       p.cliente = cliente
       const { voce } = calcolaVetrina(p, v.minuti, profilo)
-      const pu = Math.round(voce.prezzo.imponibile * 100) / 100
+      const pu = prezzoUnitarioRiga(voce.prezzo.imponibile)
       const config: ConfigInoxRiga = { progettoId, vetrinaId: v.id, progetto: p, minuti: v.minuti, calcolo: voce }
       articoli.push({
         tipo: 'libera', listino_id: null, listino_libero_id: null, prodotto_id: null, accessori_selezionati: null,

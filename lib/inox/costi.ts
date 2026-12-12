@@ -71,3 +71,8 @@ export function barreVetrina(...calcoli: CalcInox[]): { codice: string; barre: n
   for (const c of calcoli) for (const o of c.prof) m.set(`${o.k}|${o.f}`, (m.get(`${o.k}|${o.f}`) ?? 0) + o.bars.length)
   return [...m].map(([codice, barre]) => ({ codice, barre }))
 }
+
+/** Prezzo unitario della riga del preventivo, al centesimo: lo stesso a video e nel trasferimento */
+export function prezzoUnitarioRiga(imponibile: number): number {
+  return Math.round(imponibile * 100) / 100
+}

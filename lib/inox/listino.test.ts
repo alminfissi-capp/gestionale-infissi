@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { InoxEngine as E } from '@/lib/inox/motore'
+import { InoxEngine as E, type ProgettoInox } from '@/lib/inox/motore'
 import { applicaListino, listinoIniziale, nuovaVetrina } from '@/lib/inox/listino'
 
 describe('listino inox', () => {
@@ -28,5 +28,19 @@ describe('listino inox', () => {
     for (const [nome] of E.GLASS) expect(l.vetri[nome]).toBe(48)
     expect(l.acc.length).toBeGreaterThan(0)
     expect(l.cut.bar).toBe(6000)
+  })
+})
+
+describe('applicaListino: correzioni della revisione', () => {
+  it('tiene i €/m forzati nella vetrina (offerte del fornitore)', () => {
+    const l = listinoIniziale()
+    const p = E.migrate(E.defaultProject())
+    p.prices.over['40x40x2|sat'] = 9.8
+    expect(applicaListino(p, l).prices.over['40x40x2|sat']).toBe(9.8)
+  })
+  it('un progetto vecchio o incompleto non fa errore', () => {
+    const q = applicaListino({ frame: { L: 1000 } } as unknown as ProgettoInox, listinoIniziale())
+    expect(q.frame.L).toBe(1000)
+    expect(q.glass.A.p).toBe(48)
   })
 })

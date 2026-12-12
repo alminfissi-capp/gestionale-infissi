@@ -3,7 +3,7 @@
 // Scheda di un progetto inox: nome, cliente, profilo di calcolo e percentuali, vetrine con il loro
 // prezzo, totale del progetto. Il prezzo di ogni vetrina e' calcolato qui con lo stesso motore che
 // usa il trasferimento sul server (calcolaVetrina), quindi i due numeri coincidono.
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
@@ -16,7 +16,7 @@ import {
   getPreventiviConProgettoInox, trasferisciInoxInPreventivi,
 } from '@/actions/inox'
 import type { ProfiloCalcoloFp } from '@/actions/calcolo-fp'
-import { barreVetrina, calcolaVetrina, descrizioneSchema } from '@/lib/inox/costi'
+import { barreVetrina, calcolaVetrina, descrizioneSchema, prezzoUnitarioRiga } from '@/lib/inox/costi'
 import RiepilogoCosti from '@/components/rilievo-fp/RiepilogoCosti'
 import { nomeCliente } from '@/lib/inox/cliente'
 import { InoxEngine as E } from '@/lib/inox/motore'
@@ -40,6 +40,8 @@ export interface PropsSchedaProgetto {
 
 export default function SchedaProgettoInox({ progetto, vetrine, profili, profilo, azioni }: PropsSchedaProgetto) {
   const router = useRouter()
+  // Tornando dall'editor (anche col tasto Indietro del browser) i prezzi si rileggono dal server
+  useEffect(() => { router.refresh() }, [router])
   const [inCorso, setInCorso] = useState<string | null>(null)
   const [nome, setNome] = useState(progetto.nome)
   const [cliente, setCliente] = useState(false)
@@ -72,7 +74,8 @@ export default function SchedaProgettoInox({ progetto, vetrine, profili, profilo
   }), [vetrine, calcoli])
   // Barre del progetto: ogni vetrina per la sua quantita' (barre ottimizzate vetrina per vetrina)
   const barre = useMemo(() => barreVetrina(...vetrine.flatMap(v => { const c = calcoli.get(v.id); return c ? Array<typeof c.calc>(v.quantita).fill(c.calc) : [] })), [vetrine, calcoli])
-  const totale = vetrine.reduce((s, v) => s + (calcoli.get(v.id)?.voce.prezzo.imponibile ?? 0) * v.quantita, 0)
+  const unitario = (id: string) => prezzoUnitarioRiga(calcoli.get(id)?.voce.prezzo.imponibile ?? 0)
+  const totale = vetrine.reduce((s, v) => s + unitario(v.id) * v.quantita, 0)
 
   const esegui = async (chiave: string, fn: () => Promise<{ errore: string } | object>, ok?: string) => {
     setInCorso(chiave)
@@ -145,8 +148,8 @@ export default function SchedaProgettoInox({ progetto, vetrine, profili, profilo
                 </div>
               </Link>
               <div className="shrink-0 text-right">
-                <p className="font-semibold tabular-nums">{formatEuro((c?.voce.prezzo.imponibile ?? 0) * v.quantita)}</p>
-                {v.quantita > 1 && <p className="text-xs text-muted-foreground tabular-nums">{formatEuro(c?.voce.prezzo.imponibile ?? 0)} cad.</p>}
+                <p className="font-semibold tabular-nums">{formatEuro(unitario(v.id) * v.quantita)}</p>
+                {v.quantita > 1 && <p className="text-xs text-muted-foreground tabular-nums">{formatEuro(unitario(v.id))} cad.</p>}
               </div>
               <Button variant="ghost" size="icon" aria-label="Duplica" onClick={() => void esegui(`dup${v.id}`, () => duplicaVetrina(v.id))}><Copy className="size-4" /></Button>
               <Button variant="ghost" size="icon" aria-label="Elimina" onClick={() => { if (confirm('Eliminare questa vetrina?')) void esegui(`del${v.id}`, () => eliminaVetrina(v.id)) }}><Trash2 className="size-4" /></Button>

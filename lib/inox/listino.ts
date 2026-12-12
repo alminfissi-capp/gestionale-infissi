@@ -15,10 +15,11 @@ export function listinoIniziale(): ListinoInox {
   }
 }
 
-/** Copia prezzi, taglio, accessori e €/m² dei vetri nel progetto; forma e sezioni restano */
+/** Copia prezzi, taglio, accessori e €/m² dei vetri nel progetto; forma, sezioni e i €/m forzati
+ *  nella vetrina (offerte del fornitore) restano. Accetta anche JSON vecchi o incompleti. */
 export function applicaListino(p: ProgettoInox, l: ListinoInox): ProgettoInox {
-  const q = E.util.clone(p)
-  q.prices = E.util.clone(l.prices)
+  const q = E.migrate(p)
+  q.prices = { ...E.util.clone(l.prices), over: { ...l.prices.over, ...q.prices.over } }
   q.cut = E.util.clone(l.cut)
   q.acc = E.util.clone(l.acc)
   for (const k of ['A', 'F'] as const) {

@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import { salvaVetrina } from '@/actions/inox'
+import { creaCodaSalvataggio } from '@/lib/inox/coda-salvataggio'
 import { InoxEngine as E, type ProgettoInox } from '@/lib/inox/motore'
 import type { MinutiFasi } from '@/types/inox'
 
@@ -23,6 +24,14 @@ export function useVetrina(iniziale: { id: string; progetto: unknown; minuti: Pa
   const [quantita, setQuantitaStato] = useState(iniziale.quantita)
   const [versione, setVersione] = useState(0)
   const [stato, setStato] = useState<StatoSalvataggio>('salvato')
+  // L'ultima modifica non salvata: la salva il timer, l'uscita dall'editor o la chiusura della pagina
+  const [coda] = useState(() => creaCodaSalvataggio<Parameters<typeof salvaVetrina>[1]>(async dati => {
+    setStato('salvataggio')
+    const r = await salvaVetrina(iniziale.id, dati)
+    if ('errore' in r) { setStato('errore'); toast.error(r.errore); return false }
+    setStato(s => (s === 'salvataggio' ? 'salvato' : s))
+    return true
+  }))
 
   const toccato = useCallback(() => { setVersione(v => v + 1); setStato('da salvare') }, [])
 
@@ -62,18 +71,20 @@ export function useVetrina(iniziale: { id: string; progetto: unknown; minuti: Pa
   const setPosizione = useCallback((s: string) => { setPosizioneStato(s); toccato() }, [toccato])
   const setQuantita = useCallback((n: number) => { setQuantitaStato(n); toccato() }, [toccato])
 
-  // Salvataggio automatico
+  // Salvataggio automatico dopo 800 ms di quiete
   useEffect(() => {
     if (versione === 0) return
-    let annullato = false
-    const t = setTimeout(async () => {
-      setStato('salvataggio')
-      const r = await salvaVetrina(iniziale.id, { progetto: storia.p, minuti, posizione, quantita: Math.max(1, Math.round(quantita) || 1) })
-      if (annullato) return
-      if ('errore' in r) { setStato('errore'); toast.error(r.errore) } else setStato('salvato')
-    }, RITARDO_SALVATAGGIO)
-    return () => { annullato = true; clearTimeout(t) }
-  }, [versione, storia.p, minuti, posizione, quantita, iniziale.id])
+    coda.metti({ progetto: storia.p, minuti, posizione, quantita: Math.max(1, Math.round(quantita) || 1) })
+    const t = setTimeout(() => void coda.svuota(), RITARDO_SALVATAGGIO)
+    return () => clearTimeout(t)
+  }, [versione, storia.p, minuti, posizione, quantita, coda])
+
+  // Uscendo dall'editor (anche con Indietro, che non fa scattare beforeunload) si salva subito
+  useEffect(() => {
+    const salvaOra = () => void coda.svuota()
+    window.addEventListener('pagehide', salvaOra)
+    return () => { window.removeEventListener('pagehide', salvaOra); salvaOra() }
+  }, [coda])
 
   // Avviso se si chiude la pagina con modifiche non salvate
   useEffect(() => {
@@ -101,6 +112,8 @@ export function useVetrina(iniziale: { id: string; progetto: unknown; minuti: Pa
   return {
     p: storia.p, calc, minuti, posizione, quantita, stato,
     modifica, registraPasso, annulla, ripeti, setMinuti, setPosizione, setQuantita,
+    /** Salva subito l'ultima modifica (prima di lasciare l'editor) */
+    salvaSubito: () => coda.svuota(),
     puoAnnullare: storia.indietro.length > 0, puoRipetere: storia.avanti.length > 0,
   }
 }

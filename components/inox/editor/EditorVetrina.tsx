@@ -7,8 +7,7 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { AlertTriangle, ArrowLeft, ArrowRight, Check, CloudOff, Loader2, Redo2, Undo2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import PulsanteIndietro from '@/components/layout/PulsanteIndietro'
-import { calcolaVetrina } from '@/lib/inox/costi'
+import { calcolaVetrina, prezzoUnitarioRiga } from '@/lib/inox/costi'
 import { InoxEngine as E } from '@/lib/inox/motore'
 import { formatEuro } from '@/lib/pricing'
 import type { ProfiloCalcolo } from '@/lib/fppro/calcolo/tipi'
@@ -48,20 +47,28 @@ export default function EditorVetrina({ vetrina, progettoId, progettoNome, listi
   const ricerca = useSearchParams()
   const passo: Passo = (PASSI.find(x => x.k === ricerca.get('passo'))?.k ?? 'forma')
   const indice = PASSI.findIndex(x => x.k === passo)
+  // Indietro: prima si salva l'ultima modifica, poi la scheda del progetto si ricarica (prezzi nuovi)
+  const torna = async () => {
+    await v.salvaSubito()
+    router.push(`/rilievo/inox/${progettoId}`)
+    router.refresh()
+  }
   const vai = (k: Passo) => { router.replace(`${pathname}?passo=${k}`, { scroll: false }); window.scrollTo(0, 0) }
 
   const v = useVetrina({ id: vetrina.id, progetto: vetrina.progetto, minuti: vetrina.minuti, posizione: vetrina.posizione, quantita: vetrina.quantita })
   const [selScelta, setSelC] = useState<number>(() => E.migrate(vetrina.progetto).frame.cols[0].rows[0].id)
   const selC = E.findCell(v.p, selScelta) ? selScelta : v.p.frame.cols[0].rows[0].id
 
-  const prezzo = useMemo(() => (profilo ? calcolaVetrina(v.p, v.minuti, profilo).voce.prezzo.imponibile : null), [v.p, v.minuti, profilo])
+  const prezzo = useMemo(() => (profilo ? prezzoUnitarioRiga(calcolaVetrina(v.p, v.minuti, profilo).voce.prezzo.imponibile) : null), [v.p, v.minuti, profilo])
   const avvisi = v.calc.warn.map(w => w.replace('nel nodo', 'nella sezione'))
 
   return (
     <div>
       <div className="space-y-3 border-b bg-white p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <PulsanteIndietro fallback={`/rilievo/inox/${progettoId}`} etichetta={progettoNome} />
+          <Button variant="outline" size="sm" className="gap-1.5" onClick={() => void torna()}>
+            <ArrowLeft className="h-4 w-4" />{progettoNome}
+          </Button>
           <Stato s={v.stato} />
         </div>
         <div className="flex flex-wrap items-end gap-2">

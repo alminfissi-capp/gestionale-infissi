@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { InoxEngine as E } from '@/lib/inox/motore'
-import { barreVetrina, calcolaVetrina, descrizioneSchema, profiloConPercentuali, tipologiaRiga } from '@/lib/inox/costi'
+import { barreVetrina, calcolaVetrina, prezzoUnitarioRiga, descrizioneSchema, profiloConPercentuali, tipologiaRiga } from '@/lib/inox/costi'
 import type { ProfiloCalcolo } from '@/lib/fppro/calcolo/tipi'
 
 const profilo: ProfiloCalcolo = {
@@ -85,5 +85,12 @@ describe('barreVetrina', () => {
     const r = calcolaVetrina(E.defaultProject(), null, profilo)
     const b = barreVetrina(r.calc, r.calc)
     expect(b.reduce((s, x) => s + x.barre, 0)).toBe(30)
+  })
+})
+
+describe('prezzoUnitarioRiga', () => {
+  it('arrotonda al centesimo: lo stesso prezzo a video e nel preventivo', () => {
+    expect(prezzoUnitarioRiga(1234.565)).toBe(1234.57)
+    expect(prezzoUnitarioRiga(1234.565) * 3).toBeCloseTo(3703.71, 10)
   })
 })
