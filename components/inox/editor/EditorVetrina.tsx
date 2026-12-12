@@ -14,7 +14,7 @@ import type { ProfiloCalcolo } from '@/lib/fppro/calcolo/tipi'
 import type { ListinoInox, VetrinaInoxRow } from '@/types/inox'
 import CampoNumero from './CampoNumero'
 import FaseDisegno from './FaseDisegno'
-import PassoTubi from './PassoTubi'
+import FaseProgettazione from './FaseProgettazione'
 import PassoCosti from './PassoCosti'
 import { useVetrina, type StatoSalvataggio } from './useVetrina'
 import Avvisi from './Avvisi'
@@ -92,7 +92,7 @@ export default function EditorVetrina({ vetrina, progettoId, progettoNome, listi
 
       <div className="p-2 sm:p-3 lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
         {passo === 'disegno' && <FaseDisegno v={v} listino={listino} selC={selC} onSeleziona={setSelC} avvisi={avvisi} />}
-        {passo === 'progettazione' && <div className="space-y-4"><Avvisi avvisi={avvisi} /><PassoTubi v={v} /></div>}
+        {passo === 'progettazione' && <FaseProgettazione v={v} avvisi={avvisi} />}
         {passo === 'costi' && <div className="mx-auto max-w-[1500px] space-y-4"><Avvisi avvisi={avvisi} /><PassoCosti v={v} profilo={profilo} /></div>}
       </div>
 
