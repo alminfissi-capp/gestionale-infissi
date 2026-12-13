@@ -1,8 +1,7 @@
 import { notFound } from 'next/navigation'
 import { requireAccesso } from '@/lib/permessi'
 import { getProgettoInox } from '@/actions/inox'
-import { InoxEngine as E } from '@/lib/inox/motore'
-import { progettoPerDocumenti } from '@/lib/inox/documenti'
+import { progettoPerDocumenti, schedaOfficina } from '@/lib/inox/documenti'
 import { nomeCliente } from '@/lib/inox/cliente'
 import StampaOfficina from '@/components/inox/StampaOfficina'
 
@@ -34,7 +33,7 @@ export default async function SchedaOfficinaInoxPage({ params }: { params: Promi
             <section key={v.id} className="vetrina">
               <p style={{ margin: '0 0 4px', color: '#555' }}>Vetrina {i + 1} di {dati.vetrine.length} · quantità {v.quantita}</p>
               {/* HTML del motore: ogni testo passa da esc() */}
-              <div dangerouslySetInnerHTML={{ __html: E.html.sheetBody(p) }} />
+              <div dangerouslySetInnerHTML={{ __html: schedaOfficina(p, v.materiale ?? 'inox') }} />
             </section>
           )
         })}

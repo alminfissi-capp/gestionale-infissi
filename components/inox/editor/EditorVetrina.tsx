@@ -8,6 +8,7 @@ import { ArrowLeft, ArrowRight, Check, CloudOff, Loader2, Redo2, Undo2 } from 'l
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { calcolaVetrina, prezzoUnitarioRiga } from '@/lib/inox/costi'
+import { tubiDaSistemare } from '@/lib/inox/disponibili'
 import { InoxEngine as E } from '@/lib/inox/motore'
 import { formatEuro } from '@/lib/pricing'
 import type { ProfiloCalcolo } from '@/lib/fppro/calcolo/tipi'
@@ -38,11 +39,13 @@ export interface PropsEditorVetrina {
   progettoNome: string
   listino: ListinoInox
   profilo: ProfiloCalcolo | null
+  /** Profili dell'archivio («tubo|finitura»): solo questi in progettazione */
+  disponibili: string[]
 }
 
 // Da lg l'editor occupa esattamente l'altezza del <main> che scorre in LayoutShell (padding lg:p-6 = 3rem):
 // testata e barra fisse, il passo riempie il resto e le fasi tengono fermo il disegno.
-export default function EditorVetrina({ vetrina, progettoId, progettoNome, listino, profilo }: PropsEditorVetrina) {
+export default function EditorVetrina({ vetrina, progettoId, progettoNome, listino, profilo, disponibili }: PropsEditorVetrina) {
   const router = useRouter()
   const pathname = usePathname()
   const ricerca = useSearchParams()
@@ -57,12 +60,19 @@ export default function EditorVetrina({ vetrina, progettoId, progettoNome, listi
   // Cambiando passo si torna in cima: chi scorre non e' la finestra ma il <main> di LayoutShell
   const vai = (k: PassoEditor) => { router.replace(`${pathname}?passo=${k}`, { scroll: false }); document.querySelector('main')?.scrollTo(0, 0) }
 
-  const v = useVetrina({ id: vetrina.id, progetto: vetrina.progetto, minuti: vetrina.minuti, posizione: vetrina.posizione, quantita: vetrina.quantita })
+  const v = useVetrina({ id: vetrina.id, progetto: vetrina.progetto, minuti: vetrina.minuti, posizione: vetrina.posizione, quantita: vetrina.quantita, materiale: vetrina.materiale ?? 'inox' })
   const [selScelta, setSelC] = useState<number>(() => E.migrate(vetrina.progetto).frame.cols[0].rows[0].id)
   const selC = E.findCell(v.p, selScelta) ? selScelta : v.p.frame.cols[0].rows[0].id
 
   const prezzo = useMemo(() => (profilo ? prezzoUnitarioRiga(calcolaVetrina(v.p, v.minuti, profilo).voce.prezzo.imponibile) : null), [v.p, v.minuti, profilo])
-  const avvisi = v.calc.warn.map(w => w.replace('nel nodo', 'nella sezione'))
+  const elenco = useMemo(() => new Set(disponibili), [disponibili])
+  const daSistemare = useMemo(() => tubiDaSistemare(v.p, elenco), [v.p, elenco])
+  const avvisi = [
+    ...v.calc.warn.map(w => w.replace('nel nodo', 'nella sezione')),
+    ...daSistemare.map(t => t.motivo === 'non in archivio'
+      ? `${t.etichetta}: non è nell'archivio (sceglilo tra i profili in elenco); il preventivo resta bloccato`
+      : `${t.etichetta}: senza prezzo (scrivi il €/kg o il prezzo in archivio e «Aggiorna prezzi»); il preventivo resta bloccato`),
+  ]
 
   return (
     <div className="lg:flex lg:h-[calc(100dvh-3rem)] lg:flex-col">
@@ -92,8 +102,8 @@ export default function EditorVetrina({ vetrina, progettoId, progettoNome, listi
       </div>
 
       <div className="p-2 sm:p-3 lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
-        {passo === 'disegno' && <FaseDisegno v={v} listino={listino} selC={selC} onSeleziona={setSelC} avvisi={avvisi} />}
-        {passo === 'progettazione' && <FaseProgettazione v={v} avvisi={avvisi} />}
+        {passo === 'disegno' && <FaseDisegno v={v} listino={listino} elenco={elenco} selC={selC} onSeleziona={setSelC} avvisi={avvisi} />}
+        {passo === 'progettazione' && <FaseProgettazione v={v} avvisi={avvisi} elenco={elenco} />}
         {passo === 'costi' && <div className="mx-auto max-w-[1500px] space-y-4"><Avvisi avvisi={avvisi} /><PassoCosti v={v} profilo={profilo} /></div>}
       </div>
 

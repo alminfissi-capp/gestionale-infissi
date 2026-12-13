@@ -130,15 +130,19 @@ export default function SchedaProgettoInox({ progetto, vetrine, profili, profilo
       <div className="space-y-2">
         <div className="flex items-center justify-between">
           <h2 className="text-lg font-semibold">Vetrine</h2>
-          <Button className="h-11" disabled={inCorso === 'nuova'} onClick={async () => {
-            setInCorso('nuova')
-            const r = await creaVetrina(progetto.id)
-            setInCorso(null)
-            if ('errore' in r) toast.error(r.errore)
-            else router.push(`/rilievo/inox/${progetto.id}/vetrina/${r.id}`)
-          }}>{inCorso === 'nuova' ? <Loader2 className="size-4 mr-1 animate-spin" /> : <Plus className="size-4 mr-1" />}Nuova vetrina</Button>
+          <div className="flex flex-wrap gap-2">
+            {(['inox', 'ferro'] as const).map(m => (
+              <Button key={m} className="h-11" variant={m === 'inox' ? 'default' : 'outline'} disabled={inCorso !== null && inCorso.startsWith('nuova')} onClick={async () => {
+                setInCorso(`nuova-${m}`)
+                const r = await creaVetrina(progetto.id, m)
+                setInCorso(null)
+                if ('errore' in r) toast.error(r.errore)
+                else router.push(`/rilievo/inox/${progetto.id}/vetrina/${r.id}`)
+              }}>{inCorso === `nuova-${m}` ? <Loader2 className="size-4 mr-1 animate-spin" /> : <Plus className="size-4 mr-1" />}Nuova vetrina {m === 'inox' ? 'inox' : 'in ferro'}</Button>
+            ))}
+          </div>
         </div>
-        {vetrine.length === 0 && <p className="rounded-xl border border-dashed p-8 text-center text-muted-foreground">Nessuna vetrina: premi «Nuova vetrina».</p>}
+        {vetrine.length === 0 && <p className="rounded-xl border border-dashed p-8 text-center text-muted-foreground">Nessuna vetrina: premi «Nuova vetrina inox» o «Nuova vetrina in ferro».</p>}
         {vetrine.map(v => {
           const c = calcoli.get(v.id)
           const p = E.migrate(v.progetto)
@@ -147,7 +151,7 @@ export default function SchedaProgettoInox({ progetto, vetrine, profili, profilo
               <Link href={`/rilievo/inox/${progetto.id}/vetrina/${v.id}`} className="flex min-w-0 flex-1 items-center gap-3">
                 <MiniaturaVetrina progetto={v.progetto} />
                 <div className="min-w-0">
-                  <p className="truncate font-semibold">{v.posizione || `Vetrina ${p.frame.L}×${p.frame.H}`}</p>
+                  <p className="truncate font-semibold">{v.posizione || `Vetrina ${p.frame.L}×${p.frame.H}`}{v.materiale === 'ferro' && <span className="ml-2 rounded bg-slate-200 px-1.5 py-0.5 text-xs font-medium">ferro</span>}</p>
                   <p className="truncate text-sm text-muted-foreground">{descrizioneSchema(p)} · {p.frame.L}×{p.frame.H} · q.tà {v.quantita}</p>
                   {c && c.voce.avvisi.length > 0 && <p className="truncate text-xs text-amber-700">Da controllare: {c.voce.avvisi.length === 1 ? c.voce.avvisi[0] : `${c.voce.avvisi.length} avvisi`}</p>}
                 </div>

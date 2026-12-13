@@ -7,9 +7,9 @@ describe('leggiTubolare', () => {
     expect(leggiTubolare('TUBOLARE QUADRO INOX AISI 304 GREZZO 20X20X2MM. LUNGHEZZA 6000MM.')).toEqual({ forma: 'quadro', a: 20, b: 20, s: 2, finitura: 'grezzo', lunghezzaMm: 6000 })
     expect(leggiTubolare('TUBOLARE RETTANGOLO INOX AISI 304 SATINATO 25X15X1,5MM. LUNGHEZZA 6000MM.')).toMatchObject({ forma: 'rettangolo', a: 25, b: 15, s: 1.5, finitura: 'sat' })
   })
-  it('tondi, lucidi e senza spessore: nessuna lettura', () => {
+  it('tondi e senza spessore: nessuna lettura; il lucido ora si legge (spec 2026-12-13 materiali)', () => {
     expect(leggiTubolare('TUBOLARE TONDO INOX AISI 304 SATINATO DIAMETRO 42X1,5MM. LUNGHEZZA 6000MM.')).toBeNull()
-    expect(leggiTubolare('TUBOLARE QUADRO INOX AISI 304 LUCIDO 20X20X1,5MM. LUNGHEZZA 6000MM.')).toBeNull()
+    expect(leggiTubolare('TUBOLARE QUADRO INOX AISI 304 LUCIDO 20X20X1,5MM. LUNGHEZZA 6000MM.')).toMatchObject({ finitura: 'lucido', s: 1.5 })
     expect(leggiTubolare('TUBOLARE QUADRO INOX AISI 304 GREZZO 40X40MM.')).toBeNull()
     expect(leggiTubolare('CERNIERA INOX')).toBeNull()
   })
@@ -104,5 +104,24 @@ describe('proposteTubi con altri fornitori', () => {
     const libero = proposteTubi(catalogo, [{ id: 'r', tubo: '40x40x2', finitura: 'sat', codice_esp: null }])
     expect(libero.length).toBe(1)
     expect(proposteTubi(catalogo, [{ id: 'r', tubo: '40x40x2', finitura: 'sat', codice_esp: null, fornitore_id: 'came' }])).toEqual([])
+  })
+})
+
+describe('tubolari di ferro e inox lucido', () => {
+  it('ferro nero e zincato: misura prima della finitura, maiuscole e trattini variabili', () => {
+    expect(leggiTubolare('TUBOLARE QUADRO 40X40X2MM. NERO S235J2H LUNGHEZZA 6000MM.')).toMatchObject({ forma: 'quadro', a: 40, b: 40, s: 2, finitura: 'nero', lunghezzaMm: 6000 })
+    expect(leggiTubolare('TUBOLARE RETTangolo 40X10X1,5 mm. NERO - S235J2H - LUNGHEZZA 6000 MM.')).toMatchObject({ a: 40, b: 10, s: 1.5, finitura: 'nero' })
+    expect(leggiTubolare('TUBOLARE QUADRO 30X30X1,5MM. ZINCATO DX51D+Z LUNGHEZZA 6000MM.')).toMatchObject({ s: 1.5, finitura: 'zincato' })
+    expect(leggiTubolare('TUBOLARE RETTANGOLO INOX AISI 304 LUCIDO 40X20X1,5MM. LUNGHEZZA 6000MM.')).toMatchObject({ a: 40, b: 20, s: 1.5, finitura: 'lucido' })
+    expect(leggiTubolare('TUBOLARE QUADRO DI COLLEGAMENTO CERNIERA - PILASTRO DIMENSIONI 40X40MM SPESSORE 3MM')).toBeNull()
+  })
+  it('proposte ferro: solo nero/zincato con spessore 1,5 2 3; proposte inox: niente ferro', () => {
+    const catalogo = [
+      { codice: 'TQN402', descrizione: 'TUBOLARE QUADRO 40X40X2MM. NERO S235J2H LUNGHEZZA 6000MM.', reparto: 2 },
+      { codice: 'TQNS404', descrizione: 'TUBOLARE QUADRO 40X40X4 MM. NERO S355J2H LUNGHEZZA 6000 MM.', reparto: 2 },
+      { codice: 'AI4TQS402', descrizione: 'TUBOLARE QUADRO INOX AISI 304 SATINATO 40X40X2MM. LUNGHEZZA 6000MM.', reparto: 5 },
+    ]
+    expect(proposteTubi(catalogo, [], 'ferro').map(p => `${p.tubo}|${p.finitura}`)).toEqual(['40x40x2|nero'])
+    expect(proposteTubi(catalogo, [], 'inox').map(p => `${p.tubo}|${p.finitura}`)).toEqual(['40x40x2|sat'])
   })
 })

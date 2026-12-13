@@ -7,8 +7,9 @@ import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { InoxEngine as E, type Finitura, type NodoId, type ProgettoInox, type Ruolo } from '@/lib/inox/motore'
-import SceltaTubo from '../SceltaTubo'
+import { InoxEngine as E, type NodoId, type ProgettoInox, type Ruolo } from '@/lib/inox/motore'
+import SceltaProfilo, { vociProfili, type Profilo } from './SceltaProfilo'
+import { etichettaTubo, materialeDi, nomeFinitura } from '@/lib/inox/finiture'
 import CampoNumero from './CampoNumero'
 import DisegnoSezione, { type Vista } from './DisegnoSezione'
 import Avvisi from './Avvisi'
@@ -26,7 +27,7 @@ function Riga({ a, b }: { a: string; b: string }) {
   return <div className="flex justify-between gap-3 border-b py-1.5 text-sm"><span className="text-muted-foreground">{a}</span><b className="tabular-nums">{b}</b></div>
 }
 
-export default function FaseProgettazione({ v, avvisi }: { v: Vetrina; avvisi: string[] }) {
+export default function FaseProgettazione({ v, avvisi, elenco }: { v: Vetrina; avvisi: string[]; elenco: Set<string> }) {
   const { p, modifica } = v
   const usati = nodiDaMostrare(p)
   const [nodoScelto, setNodo] = useState<NodoId>('TA')
@@ -34,11 +35,12 @@ export default function FaseProgettazione({ v, avvisi }: { v: Vetrina; avvisi: s
   const [sel, setSel] = useState<number | null>(null)
   const [viste, setViste] = useState<Partial<Record<NodoId, Vista>>>({})
   const onVista = (vista: Vista) => setViste(x => ({ ...x, [node]: vista }))
-  const [nuovo, setNuovo] = useState<{ role: Ruolo; k: string }>({ role: E.NODES[node].roles[0], k: '20x20x1.5' })
-  // Finitura del tubo nuovo: quella generale (satinato se miste), finche' non la si sceglie
-  const [finScelta, setFinScelta] = useState<Finitura | null>(null)
+  const [nuovo, setNuovo] = useState<{ role: Ruolo; prof: Profilo | null }>({ role: E.NODES[node].roles[0], prof: null })
+  // Tubo nuovo: quello scelto, altrimenti il primo dell'archivio nella finitura generale (o il primo del materiale)
   const generale = finituraGenerale(p)
-  const finNuovo: Finitura = finScelta ?? (generale === 'miste' ? 'sat' : generale)
+  const voci = vociProfili(elenco, v.materiale)
+  const profNuovo: Profilo | null = (nuovo.prof && elenco.has(`${nuovo.prof.k}|${nuovo.prof.f}`) && materialeDi(nuovo.prof.f) === v.materiale ? nuovo.prof : null)
+    ?? voci.find(x => x.f === generale && x.k === '20x20x1.5') ?? voci.find(x => x.f === generale) ?? voci[0] ?? null
   const ruoloNuovo = E.NODES[node].roles.includes(nuovo.role) ? nuovo.role : E.NODES[node].roles[0]
 
   const items = p.nodes[node].items
@@ -117,7 +119,7 @@ export default function FaseProgettazione({ v, avvisi }: { v: Vetrina; avvisi: s
           <h2 className="font-semibold">Sezioni</h2>
           <div className="flex flex-wrap gap-1.5">
             {usati.map(k => (
-              <button key={k} type="button" onClick={() => { setNodo(k); setSel(null); setFinScelta(null) }}
+              <button key={k} type="button" onClick={() => { setNodo(k); setSel(null) }}
                 className={`min-h-11 rounded-lg border px-3 text-sm font-medium ${k === node ? 'border-foreground bg-foreground text-background' : 'bg-white hover:bg-slate-50'}`}>
                 {E.NODES[k].name}
               </button>
@@ -135,13 +137,8 @@ export default function FaseProgettazione({ v, avvisi }: { v: Vetrina; avvisi: s
               <div className="flex items-center gap-2 text-sm font-medium">
                 <i className="size-3 rounded-sm border" style={{ background: COLORI_RUOLO[i.role] }} />{E.ROLES[i.role]}
               </div>
-              <div className="grid grid-cols-2 gap-2">
-                <SceltaTubo valore={i.k} aria-label="Tubo" onCambia={k => { setSel(i.id); cambiaItem(i.id, it => { it.k = k }, true) }} />
-                <select className="h-11 rounded-md border bg-background px-2 text-base" value={i.fin} aria-label="Finitura"
-                  onChange={e => { const f = e.target.value as Finitura; cambiaItem(i.id, it => { it.fin = f }) }}>
-                  <option value="sat">satinato</option><option value="grezzo">grezzo</option>
-                </select>
-              </div>
+              <SceltaProfilo className="w-full" elenco={elenco} materiale={v.materiale} valore={{ k: i.k, f: i.fin }} aria-label="Tubo"
+                onCambia={x => { setSel(i.id); cambiaItem(i.id, it => { it.k = x.k; it.fin = x.f }, true) }} />
               {i.id === sel && <div className="lg:hidden">{comandiTubo(i)}</div>}
             </div>
           ))}
@@ -154,19 +151,17 @@ export default function FaseProgettazione({ v, avvisi }: { v: Vetrina; avvisi: s
                 onChange={e => setNuovo(n => ({ ...n, role: e.target.value as Ruolo }))}>
                 {E.NODES[node].roles.map(r => <option key={r} value={r}>{E.ROLES[r]}</option>)}
               </select>
-              <select className="h-11 rounded-md border bg-background px-2 text-base" value={finNuovo} aria-label="Finitura"
-                onChange={e => setFinScelta(e.target.value as Finitura)}>
-                <option value="sat">satinato</option><option value="grezzo">grezzo</option>
-              </select>
-              <SceltaTubo className="col-span-2" valore={nuovo.k} aria-label="Tubo" onCambia={k => setNuovo(n => ({ ...n, k }))} />
+              <SceltaProfilo className="col-span-2" elenco={elenco} materiale={v.materiale} valore={profNuovo} aria-label="Tubo"
+                onCambia={x => setNuovo(n => ({ ...n, prof: x }))} />
             </div>
-            <Button variant="outline" className="h-11 w-full" onClick={() => {
+            <Button variant="outline" className="h-11 w-full" disabled={!profNuovo} onClick={() => {
+              if (!profNuovo) return
               const vv = viste[node] ?? { x: 0, y: 0, w: 100, h: 60 }
               const id = E.newId(p)
               const role = ruoloNuovo
               modifica(q => {
                 q.nodes[node].items.push({
-                  id, k: nuovo.k, fin: finNuovo, x: Math.round(vv.x + vv.w * 0.15), y: Math.round(vv.y + vv.h * 0.15), rot: 0, role,
+                  id, k: profNuovo.k, fin: profNuovo.f, x: Math.round(vv.x + vv.w * 0.15), y: Math.round(vv.y + vv.h * 0.15), rot: 0, role,
                   cut: role === 'anta' || role === 'telaio' ? '45' : '90', ...(role === 'riporto' ? { side: 'SX' as const, ded: 0 } : {}),
                 })
               })
@@ -185,7 +180,7 @@ export default function FaseProgettazione({ v, avvisi }: { v: Vetrina; avvisi: s
           {!scelto && <p className="text-sm text-muted-foreground">Tocca un tubo nel disegno o nell&apos;elenco.</p>}
           {scelto && (
             <>
-              <p className="text-sm"><b>{E.util.kname(scelto.k)}</b> · {E.ROLES[scelto.role]} · {scelto.fin === 'grezzo' ? 'grezzo' : 'satinato'}</p>
+              <p className="text-sm"><b>{etichettaTubo(scelto.k, scelto.fin)}</b> · {E.ROLES[scelto.role]} · {nomeFinitura(scelto.fin)}</p>
               <p className="text-sm text-muted-foreground tabular-nums">x {f1(scelto.x)} · y {f1(scelto.y)} mm{scelto.rot ? ' · ruotato' : ''}</p>
               {comandiTubo(scelto)}
             </>

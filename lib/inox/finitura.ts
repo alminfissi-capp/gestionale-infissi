@@ -15,7 +15,7 @@ export function nodiDaMostrare(p: ProgettoInox): NodoId[] {
 }
 
 /** I tubi che finiscono davvero nei tagli e nel prezzo */
-const tubiUsati = (p: ProgettoInox) => {
+export const tubiUsati = (p: ProgettoInox) => {
   const usati = E.usedNodes(p)
   return (Object.keys(p.nodes) as NodoId[]).flatMap(k => {
     if (usati[k]) return p.nodes[k].items
@@ -32,11 +32,16 @@ export function tuttiCon(p: ProgettoInox, f: Finitura): boolean {
 export function finituraGenerale(p: ProgettoInox): FinituraGenerale {
   const fin = new Set(tubiUsati(p).map(i => i.fin))
   if (fin.size > 1) return 'miste'
-  return fin.has('grezzo') ? 'grezzo' : 'sat'
+  return [...fin][0] ?? 'sat'
 }
 
 export function tubiConFinitura(p: ProgettoInox, f: Finitura): number {
   return tubiUsati(p).filter(i => i.fin === f).length
+}
+
+/** Cambio di materiale: ogni tubo prende la finitura di arrivo (mai inox e ferro insieme); la misura resta */
+export function cambiaMateriale(q: ProgettoInox, arrivo: Finitura): void {
+  applicaFinitura(q, arrivo)
 }
 
 /** Tutti i tubi di tutti i nodi (anche quelli non usati ora) prendono la finitura f */

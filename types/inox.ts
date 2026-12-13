@@ -80,6 +80,8 @@ export interface VetrinaInoxRow {
   quantita: number
   progetto: ProgettoInox
   minuti: Partial<MinutiFasi>
+  /** Tutta la vetrina e' di un materiale (spec 2026-12-13 materiali) */
+  materiale: 'inox' | 'ferro'
   created_at: string
   updated_at: string
 }

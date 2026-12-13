@@ -1,7 +1,7 @@
 // Tipi del motore inox (core.js resta JavaScript originale). Coprono solo cio' che WinStudio usa.
 
 export type NodoId = 'TA' | 'TF' | 'MA' | 'MF' | 'AA'
-export type Finitura = 'sat' | 'grezzo'
+export type Finitura = 'sat' | 'lucido' | 'grezzo' | 'nero' | 'zincato'
 export type Ruolo = 'telaio' | 'anta' | 'fermavetro' | 'montante' | 'riporto'
 export type TipoCella = 'F' | 'A' | 'AA'
 export type ModoAccessorio = 'v' | 'a' | 'p' | 'd' | 'f'
@@ -15,7 +15,7 @@ export interface RigaFrame { id: number; h: number | null; type: TipoCella; hing
 export interface ColonnaFrame { id: number; w: number | null; soglia: boolean; rows: RigaFrame[] }
 export interface VetroProgetto { type: string; t: number; p: number }
 export interface TaglioBarre { bar: number; kerf: number; trim: number; rem: number; full: number }
-export interface PrezziProgetto { kg: { sat: number; grezzo: number }; gasket: number; over: Record<string, number> }
+export interface PrezziProgetto { kg: Partial<Record<Finitura, number>>; gasket: number; over: Record<string, number> }
 
 export interface ProgettoInox {
   schema: string; version: string; name: string; cliente: string; ditta: string; note: string
@@ -118,6 +118,7 @@ export interface MotoreInox {
     pm(p: ProgettoInox, k: string, f: Finitura): number
     kname(k: string): string
     finName(f: Finitura): string
+    ktag(k: string, f: Finitura): string
     esc(s: unknown): string
     f0(x: number): string
     f1(x: number): string

@@ -1,6 +1,7 @@
 // Quali righe di un preventivo tolgono un nuovo trasferimento "sostituisci": quelle dello stesso
 // rilievo FP oppure dello stesso progetto inox, mai le altre. Puro.
 import { InoxEngine as E, type ProgettoInox } from '@/lib/inox/motore'
+import { FINITURE, materialeDi, nomeFinitura, nomeMateriale } from '@/lib/inox/finiture'
 
 export type SostituisciRighe = { rilievoId: string } | { progettoInoxId: string } | null
 
@@ -16,14 +17,14 @@ export function righeDaSostituire(
 /** Note della riga del preventivo per una vetrina: posizione, vetri, finitura del tubolare, accessori usati */
 export function noteRigaInox(progetto: ProgettoInox, posizione: string): string {
   const c = E.calc(progetto)
-  const finiture = new Set(c.prof.map(x => x.f))
-  const tubolare = finiture.size === 2 ? 'satinato e grezzo' : finiture.has('grezzo') ? 'grezzo' : 'satinato'
+  const finiture = FINITURE.filter(f => c.prof.some(x => x.f === f))
   const accessori = c.acc.filter(a => a.qt > 0).map(a => a.d.trim()).filter(Boolean)
   return [
     posizione.trim() ? `Posizione: ${posizione.trim()}` : null,
     c.cnt.a > 0 ? `Vetro ante: ${progetto.glass.A.type}` : null,
     c.cnt.f > 0 ? `Vetro fissi: ${progetto.glass.F.type}` : null,
-    `Tubolare: ${tubolare}`,
+    finiture.length ? `Materiale: ${nomeMateriale(materialeDi(finiture[0]))}` : null,
+    finiture.length ? `Finiture: ${finiture.map(nomeFinitura).join(', ')}` : null,
     accessori.length ? `Accessori: ${accessori.join(', ')}` : null,
   ].filter(Boolean).join('\n')
 }

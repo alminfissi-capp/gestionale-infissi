@@ -25,9 +25,10 @@ const ANTEPRIME = Object.entries(E.PRESETS).map(([k, v]) => {
 
 type Trascina = { el: DOMStringMap; partenza: ProgettoInox; mosso: boolean }
 
-export default function FaseDisegno({ v, listino, selC, onSeleziona, avvisi }: {
+export default function FaseDisegno({ v, listino, elenco, selC, onSeleziona, avvisi }: {
   v: Vetrina
   listino: ListinoInox
+  elenco: Set<string>
   selC: number
   onSeleziona: (id: number) => void
   avvisi: string[]
@@ -93,7 +94,7 @@ export default function FaseDisegno({ v, listino, selC, onSeleziona, avvisi }: {
         </div>
         <PannelloRiquadro v={v} selC={selC} onSeleziona={onSeleziona} />
         <SceltaVetri v={v} listino={listino} />
-        <FinituraGenerale v={v} />
+        <FinituraGenerale v={v} elenco={elenco} />
         <ElencoAccessori v={v} listino={listino} />
       </div>
     </div>

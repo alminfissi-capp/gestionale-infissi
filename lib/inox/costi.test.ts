@@ -94,3 +94,10 @@ describe('prezzoUnitarioRiga', () => {
     expect(prezzoUnitarioRiga(1234.565) * 3).toBeCloseTo(3703.71, 10)
   })
 })
+
+describe('tipologiaRiga con il materiale', () => {
+  it('ferro: «Vetrina in ferro»; inox come prima', () => {
+    expect(tipologiaRiga(E.defaultProject(), 'ferro')).toBe('Vetrina in ferro porta 2 ante 1880x2550')
+    expect(tipologiaRiga(E.defaultProject(), 'inox')).toBe('Vetrina inox porta 2 ante 1880x2550')
+  })
+})

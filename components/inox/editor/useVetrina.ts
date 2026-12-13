@@ -9,6 +9,8 @@ import { salvaVetrina } from '@/actions/inox'
 import { creaCodaSalvataggio } from '@/lib/inox/coda-salvataggio'
 import { InoxEngine as E, type ProgettoInox } from '@/lib/inox/motore'
 import type { MinutiFasi } from '@/types/inox'
+import { applicaFinitura } from '@/lib/inox/finitura'
+import type { Finitura, Materiale } from '@/lib/inox/finiture'
 
 const STORIA_MAX = 100
 const RITARDO_SALVATAGGIO = 800
@@ -17,11 +19,12 @@ export type StatoSalvataggio = 'salvato' | 'salvataggio' | 'errore' | 'da salvar
 
 interface Storia { p: ProgettoInox; indietro: ProgettoInox[]; avanti: ProgettoInox[] }
 
-export function useVetrina(iniziale: { id: string; progetto: unknown; minuti: Partial<MinutiFasi>; posizione: string; quantita: number }) {
+export function useVetrina(iniziale: { id: string; progetto: unknown; minuti: Partial<MinutiFasi>; posizione: string; quantita: number; materiale: Materiale }) {
   const [storia, setStoria] = useState<Storia>(() => ({ p: E.migrate(iniziale.progetto), indietro: [], avanti: [] }))
   const [minuti, setMinutiStato] = useState<Partial<MinutiFasi>>(iniziale.minuti ?? {})
   const [posizione, setPosizioneStato] = useState(iniziale.posizione)
   const [quantita, setQuantitaStato] = useState(iniziale.quantita)
+  const [materiale, setMaterialeStato] = useState<Materiale>(iniziale.materiale)
   const [versione, setVersione] = useState(0)
   const [stato, setStato] = useState<StatoSalvataggio>('salvato')
   // L'ultima modifica non salvata: la salva il timer, l'uscita dall'editor o la chiusura della pagina
@@ -67,14 +70,20 @@ export function useVetrina(iniziale: { id: string; progetto: unknown; minuti: Pa
   const setMinuti = useCallback((m: Partial<MinutiFasi>) => { setMinutiStato(m); toccato() }, [toccato])
   const setPosizione = useCallback((s: string) => { setPosizioneStato(s); toccato() }, [toccato])
   const setQuantita = useCallback((n: number) => { setQuantitaStato(n); toccato() }, [toccato])
+  /** Cambio di materiale: ogni tubo prende la finitura di arrivo; la cronologia riparte (Annulla non mescola i materiali) */
+  const cambiaMateriale = useCallback((m: Materiale, arrivo: Finitura) => {
+    setStoria(s => { const q = E.util.clone(s.p); applicaFinitura(q, arrivo); return { p: q, indietro: [], avanti: [] } })
+    setMaterialeStato(m)
+    toccato()
+  }, [toccato])
 
   // Salvataggio automatico dopo 800 ms di quiete
   useEffect(() => {
     if (versione === 0) return
-    coda.metti({ progetto: storia.p, minuti, posizione, quantita: Math.max(1, Math.round(quantita) || 1) })
+    coda.metti({ progetto: storia.p, minuti, posizione, quantita: Math.max(1, Math.round(quantita) || 1), materiale })
     const t = setTimeout(() => void coda.svuota(), RITARDO_SALVATAGGIO)
     return () => clearTimeout(t)
-  }, [versione, storia.p, minuti, posizione, quantita, coda])
+  }, [versione, storia.p, minuti, posizione, quantita, materiale, coda])
 
   // Uscendo dall'editor (anche con Indietro, che non fa scattare beforeunload) si salva subito
   useEffect(() => {
@@ -107,8 +116,8 @@ export function useVetrina(iniziale: { id: string; progetto: unknown; minuti: Pa
   const calc = useMemo(() => E.calc(storia.p), [storia.p])
 
   return {
-    p: storia.p, calc, minuti, posizione, quantita, stato,
-    modifica, registraPasso, annulla, ripeti, setMinuti, setPosizione, setQuantita,
+    p: storia.p, calc, minuti, posizione, quantita, stato, materiale,
+    modifica, registraPasso, annulla, ripeti, setMinuti, setPosizione, setQuantita, cambiaMateriale,
     /** Salva subito l'ultima modifica (prima di lasciare l'editor) */
     salvaSubito: () => coda.svuota(),
     puoAnnullare: storia.indietro.length > 0, puoRipetere: storia.avanti.length > 0,

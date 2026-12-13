@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { InoxEngine as E, type NodoId } from '@/lib/inox/motore'
-import { applicaFinitura, finituraGenerale, nodiDaMostrare, tubiConFinitura, tuttiCon } from '@/lib/inox/finitura'
+import { applicaFinitura, cambiaMateriale, finituraGenerale, nodiDaMostrare, tubiConFinitura, tuttiCon } from '@/lib/inox/finitura'
 
 describe('finitura generale', () => {
   it("progetto di esempio: dice quello che c'è nei nodi usati", () => {
@@ -65,5 +65,14 @@ describe('tuttiCon', () => {
     expect(tuttiCon(p, 'sat')).toBe(true)
     p.nodes.MA.items[0].fin = 'grezzo'
     expect(tuttiCon(p, 'sat')).toBe(false)
+  })
+})
+
+describe('materiale e finiture nuove', () => {
+  it('cambiaMateriale porta ogni tubo alla finitura di arrivo; la generale la riconosce', () => {
+    const p = E.migrate(E.defaultProject())
+    cambiaMateriale(p, 'zincato')
+    expect(Object.values(p.nodes).every(n => n.items.every(i => i.fin === 'zincato'))).toBe(true)
+    expect(finituraGenerale(p)).toBe('zincato')
   })
 })

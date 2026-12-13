@@ -1,4 +1,5 @@
 // Listino inox: valori di partenza e copia nei progetti. Puro, senza Supabase.
+import type { Materiale } from '@/lib/inox/finiture'
 import { InoxEngine as E, type ProgettoInox } from '@/lib/inox/motore'
 import type { ListinoInox } from '@/types/inox'
 
@@ -59,7 +60,7 @@ export function spessoreVetro(l: ListinoInox, nome: string): number | null {
   return typeof t === 'number' && t > 0 ? t : null
 }
 
-export function nuovaVetrina(l: ListinoInox, nome: string, cliente: string): ProgettoInox {
+export function nuovaVetrina(l: ListinoInox, nome: string, cliente: string, materiale: Materiale = 'inox'): ProgettoInox {
   // Il progetto d'esempio del motore ha sei €/m suoi: in una vetrina nuova valgono solo quelli del listino
   const base = E.migrate(E.defaultProject())
   base.prices.over = {}
@@ -68,5 +69,7 @@ export function nuovaVetrina(l: ListinoInox, nome: string, cliente: string): Pro
   p.name = nome
   p.cliente = cliente
   p.ditta = 'A.L.M. Infissi'
+  // Ferro: i tubi della vetrina d'esempio (tutti di misure che il ferro ha) diventano neri
+  if (materiale === 'ferro') for (const n of Object.values(p.nodes)) for (const i of n.items) i.fin = 'nero'
   return p
 }

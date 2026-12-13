@@ -40,3 +40,10 @@ describe('arricchisciDaCatalogo', () => {
     expect(a.prezzo_catalogo).toBeNull(); expect(a.fornitore_nome).toBeNull(); expect(a.immagine_url).toBe('esp.jpg'); expect(a.fuori_catalogo).toBe(false)
   })
 })
+
+describe('completaListino con le 5 finiture', () => {
+  it('un listino vecchio con solo sat/grezzo prende le altre a 0', () => {
+    const l = completaListino({ prices: { kg: { sat: 6, grezzo: 5 }, gasket: 1, over: {} } } as never)
+    expect(l.prices.kg).toEqual({ sat: 6, lucido: 0, grezzo: 5, nero: 0, zincato: 0 })
+  })
+})
