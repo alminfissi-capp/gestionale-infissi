@@ -1,6 +1,6 @@
 'use client'
 
-// Profili dell'archivio: un tubo del motore per finitura, con codice ESP proposto/confermato e prezzo a barra.
+// Profili dell'archivio, in due elenchi (inox e ferro): un tubo del motore per finitura, con codice ESP proposto/confermato e prezzo a barra.
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { Link2, Loader2, Plus, RefreshCw, Sparkles, Trash2 } from 'lucide-react'
@@ -10,6 +10,7 @@ import SceltaTubo from '@/components/inox/SceltaTubo'
 import { aggiungiArticoloInox, collegaCodiceInox, confermaCodiceInox, proponiCodiciEsp } from '@/actions/inox-archivio'
 import { aggiornaInParallelo } from '@/lib/inox/coda-prezzi'
 import { InoxEngine as E, type Finitura } from '@/lib/inox/motore'
+import { etichettaTubo, FINITURE, finitureDi, materialeDi, misureDi, nomeFinitura, type Materiale } from '@/lib/inox/finiture'
 import type { ImpostazioniInox } from '@/lib/inox/archivio'
 import type { ArticoloInox } from '@/types/inox'
 import { Miniatura, PrezzoEsp, PrezzoMagazzino, StatoCodice } from './comune'
@@ -18,7 +19,7 @@ import type { AzioniArchivio } from './ArchivioInox'
 
 const ordineTubo = (a: ArticoloInox) => {
   const c = a.tubo ? E.CAT[a.tubo] : undefined
-  return c ? [c.sh === 'Q' ? 0 : 1, c.A, c.B, c.s, a.finitura === 'sat' ? 0 : 1] : [9, 0, 0, 0, 0]
+  return c ? [c.sh === 'Q' ? 0 : 1, c.A, c.B, c.s, FINITURE.indexOf(a.finitura ?? 'sat')] : [9, 0, 0, 0, 0]
 }
 const confronta = (x: ArticoloInox, y: ArticoloInox) => {
   const a = ordineTubo(x), b = ordineTubo(y)
@@ -32,7 +33,10 @@ export default function TabellaProfili({ articoli, impostazioni, azioni }: {
   azioni: AzioniArchivio
 }) {
   const [soloDaConfermare, setSoloDaConfermare] = useState(false)
+  const [materiale, setMateriale] = useState<Materiale>('inox')
   const [nuovo, setNuovo] = useState<{ k: string; f: Finitura }>({ k: '40x40x2', f: 'sat' })
+  articoli = articoli.filter(a => materialeDi(a.finitura ?? 'sat') === materiale)
+  const cambiaMateriale = (m: Materiale) => { setMateriale(m); setSoloDaConfermare(false); setNuovo({ k: '40x40x2', f: finitureDi(m)[0] }) }
   const [occupato, setOccupato] = useState<string | null>(null)
   const [collega, setCollega] = useState<ArticoloInox | null>(null)
   const proposti = articoli.filter(a => a.stato_codice === 'proposto')
@@ -43,7 +47,7 @@ export default function TabellaProfili({ articoli, impostazioni, azioni }: {
     try { await fn() } finally { setOccupato(null) }
   }
   const proponi = () => esegui('proponi', async () => {
-    const r = await proponiCodiciEsp()
+    const r = await proponiCodiciEsp(materiale)
     if ('errore' in r) { toast.error(r.errore); return }
     toast.success(r.aggiunte ? `${r.aggiunte} codici proposti: controllali e confermali` : 'Nessun tubo nuovo trovato nel catalogo ESP')
     if (r.aggiunte) { await azioni.ricarica(); setSoloDaConfermare(true) }
@@ -75,6 +79,14 @@ export default function TabellaProfili({ articoli, impostazioni, azioni }: {
 
   return (
     <div className="space-y-4">
+      <div className="grid max-w-sm grid-cols-2 gap-2">
+        {(['inox', 'ferro'] as const).map(m => (
+          <button key={m} type="button" onClick={() => cambiaMateriale(m)}
+            className={`h-11 rounded-lg border text-base font-medium ${materiale === m ? 'border-foreground bg-foreground text-background' : 'bg-white hover:bg-slate-50'}`}>
+            {m === 'inox' ? 'Acciaio inox' : 'Ferro'}
+          </button>
+        ))}
+      </div>
       <div className="flex flex-wrap items-center gap-2">
         <Button variant="outline" className="h-11" disabled={occupato !== null} onClick={() => void proponi()}>
           {occupato === 'proponi' ? <Loader2 className="mr-1 size-4 animate-spin" /> : <Sparkles className="mr-1 size-4" />}Proponi codici da ESP
@@ -99,8 +111,8 @@ export default function TabellaProfili({ articoli, impostazioni, azioni }: {
         {visibili.map(a => (
           <div key={a.id} className="grid gap-3 p-3 lg:grid-cols-[11rem_1fr_15rem_auto] lg:items-center">
             <div>
-              <div className="font-semibold">{E.util.kname(a.tubo!)}</div>
-              <div className="text-sm text-muted-foreground">{E.util.finName(a.finitura!)}</div>
+              <div className="font-semibold">{etichettaTubo(a.tubo!, a.finitura!)}</div>
+              <div className="text-sm text-muted-foreground">{nomeFinitura(a.finitura!)}</div>
             </div>
             <div className="flex min-w-0 gap-3">
               <Miniatura url={a.immagine_url} alt={a.codice_esp ?? a.descrizione} />
@@ -128,21 +140,21 @@ export default function TabellaProfili({ articoli, impostazioni, azioni }: {
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
-        <SceltaTubo valore={nuovo.k} onCambia={k => setNuovo(t => ({ ...t, k }))} aria-label="Tubo" />
+        <SceltaTubo valore={nuovo.k} misure={misureDi(materiale)} onCambia={k => setNuovo(t => ({ ...t, k }))} aria-label="Tubo" />
         <select className="h-11 rounded-md border bg-background px-2 text-base" value={nuovo.f} aria-label="Finitura"
           onChange={e => setNuovo(t => ({ ...t, f: e.target.value as Finitura }))}>
-          <option value="sat">satinato</option><option value="grezzo">grezzo</option>
+          {finitureDi(materiale).map(f => <option key={f} value={f}>{nomeFinitura(f)}</option>)}
         </select>
         <Button variant="outline" className="h-11" disabled={occupato !== null} onClick={() => void aggiungi()}><Plus className="mr-1 size-4" />Aggiungi profilo</Button>
       </div>
 
       <section className="space-y-2 rounded-lg border bg-white p-4">
         <h3 className="font-semibold">Tubi senza prezzo: peso × €/kg</h3>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <CampoNumero etichetta="€/kg satinato" passo="0.01" nonNegativo valore={impostazioni.kg.sat}
-            onConferma={n => void azioni.impostazioni({ ...impostazioni, kg: { ...impostazioni.kg, sat: n ?? 0 } })} />
-          <CampoNumero etichetta="€/kg grezzo" passo="0.01" nonNegativo valore={impostazioni.kg.grezzo}
-            onConferma={n => void azioni.impostazioni({ ...impostazioni, kg: { ...impostazioni.kg, grezzo: n ?? 0 } })} />
+        <div className="grid gap-3 sm:grid-cols-3">
+          {finitureDi(materiale).map(f => (
+            <CampoNumero key={f} etichetta={`€/kg ${nomeFinitura(f)}`} passo="0.01" nonNegativo valore={impostazioni.kg[f] ?? 0}
+              onConferma={n => void azioni.impostazioni({ ...impostazioni, kg: { ...impostazioni.kg, [f]: n ?? 0 } })} />
+          ))}
         </div>
       </section>
 

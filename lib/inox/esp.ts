@@ -1,6 +1,7 @@
 // Catalogo ESP (Edilsider) per l'archivio inox: lettura delle descrizioni dei tubolari, legame con le
 // misure del motore e prezzo al metro dal prezzo a barra. Puro, senza Supabase.
 import { InoxEngine as E, type Finitura } from '@/lib/inox/motore'
+import { materialeDi, SPESSORI_FERRO, type Materiale } from '@/lib/inox/finiture'
 
 export interface TubolareEsp {
   forma: 'quadro' | 'rettangolo'
@@ -17,13 +18,18 @@ const num = (t: string) => Number(t.replace(',', '.'))
 /** "TUBOLARE QUADRO INOX AISI 304 GREZZO 20X20X2MM. LUNGHEZZA 6000MM." → misure e finitura; null se non si legge */
 export function leggiTubolare(descrizione: string): TubolareEsp | null {
   const d = descrizione.toUpperCase()
-  const m = d.match(/TUBOLARE\s+(QUADRO|RETTANGOLO)\b.*?\b(GREZZO|SATINATO)\b\s+(\d+(?:[.,]\d+)?)X(\d+(?:[.,]\d+)?)X(\d+(?:[.,]\d+)?)\s*MM/)
-  if (!m) return null
+  const N = String.raw`(\d+(?:[.,]\d+)?)`
+  // Inox: finitura prima della misura («... AISI 304 SATINATO 40X40X2MM.»); ferro: misura prima («40X40X2MM. NERO S235J2H»)
+  const inox = d.match(new RegExp(String.raw`TUBOLARE\s+(QUADRO|RETTANGOLO)\b.*?\b(GREZZO|SATINATO|LUCIDO)\b\s+${N}X${N}X${N}\s*MM`))
+  const ferro = inox ? null : d.match(new RegExp(String.raw`TUBOLARE\s+(QUADRO|RETTANGOLO)\s+${N}X${N}X${N}\s*MM\b.*?\b(NERO|ZINCATO)\b`))
+  if (!inox && !ferro) return null
+  const [forma, a, b, s, fin] = inox ? [inox[1], inox[3], inox[4], inox[5], inox[2]] : [ferro![1], ferro![2], ferro![3], ferro![4], ferro![5]]
   const l = d.match(/LUNGHEZZA\s+(\d+)\s*MM/)
+  const FIN: Record<string, Finitura> = { SATINATO: 'sat', GREZZO: 'grezzo', LUCIDO: 'lucido', NERO: 'nero', ZINCATO: 'zincato' }
   return {
-    forma: m[1] === 'QUADRO' ? 'quadro' : 'rettangolo',
-    a: num(m[3]), b: num(m[4]), s: num(m[5]),
-    finitura: m[2] === 'SATINATO' ? 'sat' : 'grezzo',
+    forma: forma === 'QUADRO' ? 'quadro' : 'rettangolo',
+    a: num(a), b: num(b), s: num(s),
+    finitura: FIN[fin],
     lunghezzaMm: l ? Number(l[1]) : LUNGHEZZA_BARRA,
   }
 }
@@ -53,6 +59,7 @@ export interface PropostaTubo { id: string | null; tubo: string; finitura: Finit
 export function proposteTubi(
   catalogo: { codice: string; descrizione: string; reparto: number | null }[],
   esistenti: { id: string; tubo: string | null; finitura: Finitura | null; codice_esp: string | null; fornitore_id?: string | null }[],
+  materiale: Materiale = 'inox',
 ): PropostaTubo[] {
   // Un profilo gia' collegato (a ESP o a un altro fornitore) non riceve proposte
   const legato = (e: (typeof esistenti)[number]) => Boolean(e.codice_esp || e.fornitore_id)
@@ -64,6 +71,8 @@ export function proposteTubi(
     const t = leggiTubolare(r.descrizione)
     const tubo = t && tuboDelMotore(t)
     if (!t || !tubo) continue
+    if (materialeDi(t.finitura) !== materiale) continue
+    if (materiale === 'ferro' && !SPESSORI_FERRO.includes(t.s)) continue
     const chiave = `${tubo}|${t.finitura}`
     if (collegati.has(chiave) || scelte.has(chiave)) continue
     scelte.set(chiave, { id: senzaCodice.get(chiave) ?? null, tubo, finitura: t.finitura, codice: r.codice, reparto: r.reparto, lunghezzaMm: t.lunghezzaMm, descrizione: r.descrizione })

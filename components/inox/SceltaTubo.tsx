@@ -11,8 +11,10 @@ const GRUPPI = (['Q', 'R'] as const).map(sh => ({
     .map(([k, c]) => ({ k, nome: `${c.A}×${c.B}×${String(c.s).replace('.', ',')}` })),
 }))
 
-export default function SceltaTubo({ valore, onCambia, className = '', ...resto }: {
+export default function SceltaTubo({ valore, onCambia, misure, className = '', ...resto }: {
   valore: string
+  /** Solo queste misure (es. il ferro: spessori 1,5 / 2 / 3) */
+  misure?: string[]
   onCambia: (k: string) => void
   className?: string
   'aria-label'?: string
@@ -26,7 +28,7 @@ export default function SceltaTubo({ valore, onCambia, className = '', ...resto 
     >
       {GRUPPI.map(g => (
         <optgroup key={g.nome} label={g.nome}>
-          {g.voci.map(v => <option key={v.k} value={v.k}>{v.nome}</option>)}
+          {g.voci.filter(v => !misure || misure.includes(v.k) || v.k === valore).map(v => <option key={v.k} value={v.k}>{v.nome}</option>)}
         </optgroup>
       ))}
     </select>

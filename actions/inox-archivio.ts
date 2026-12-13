@@ -13,6 +13,7 @@ import { filtroRicercaEsp, leggiTubolare, prezzoEspValido, proposteTubi, validaN
 import { COLONNE_ARTICOLO, caricaArchivio, conPrezziCatalogo, puoScrivereRilievo, rigaArticolo, salvaImpostazioni } from '@/lib/inox/archivio-db'
 import { collegabileAProfilo, collegabileAVetro, idEdilsider, urlFotoMagazzino, type ImpostazioniInox } from '@/lib/inox/archivio'
 import { getPrezzoLive } from '@/actions/magazzino'
+import { eFinitura, FINITURE, materialeDi, misureDi, type Materiale } from '@/lib/inox/finiture'
 import { InoxEngine as E, type Finitura, type ModoAccessorio } from '@/lib/inox/motore'
 import type { ArticoloInox, TipoArticoloInox } from '@/types/inox'
 
@@ -59,7 +60,7 @@ export async function salvaImpostazioniInox(imp: ImpostazioniInox): Esito {
   await requireAccesso('rilievo', 'scrittura')
   try {
     const pulite: ImpostazioniInox = {
-      kg: { sat: numeroONull(imp.kg.sat) ?? 0, grezzo: numeroONull(imp.kg.grezzo) ?? 0 },
+      kg: Object.fromEntries(FINITURE.map(f => [f, numeroONull(imp.kg[f]) ?? 0])) as Record<Finitura, number>,
       gasket: numeroONull(imp.gasket) ?? 0,
       cut: {
         bar: numeroONull(imp.cut.bar) ?? 6000, kerf: numeroONull(imp.cut.kerf) ?? 0, trim: numeroONull(imp.cut.trim) ?? 0,
@@ -102,8 +103,11 @@ export async function aggiungiArticoloInox(a: {
   await requireAccesso('rilievo', 'scrittura')
   try {
     if (!['profilo', 'accessorio', 'vetro'].includes(a.tipo)) throw new Error('Tipo non valido')
-    if (a.tipo === 'profilo' && (!a.tubo || !(a.tubo in E.CAT) || (a.finitura !== 'sat' && a.finitura !== 'grezzo'))) {
+    if (a.tipo === 'profilo' && (!a.tubo || !(a.tubo in E.CAT) || !eFinitura(a.finitura))) {
       throw new Error('Scegli tubo e finitura')
+    }
+    if (a.tipo === 'profilo' && materialeDi(a.finitura!) === 'ferro' && !misureDi('ferro').includes(a.tubo!)) {
+      throw new Error('Per il ferro si usano spessori 1,5 - 2 - 3 mm')
     }
     const supabase = await createClient()
     const orgId = await getOrgId()
@@ -169,7 +173,7 @@ export async function eliminaArticoloInox(id: string): Esito {
 }
 
 /** Aggiunge, da confermare, un codice ESP per ogni tubo del motore trovato tra i tubolari inox e non ancora in archivio */
-export async function proponiCodiciEsp(): Esito<{ aggiunte: number }> {
+export async function proponiCodiciEsp(materiale: Materiale = 'inox'): Esito<{ aggiunte: number }> {
   await requireAccesso('rilievo', 'scrittura')
   try {
     const supabase = await createClient()
@@ -177,11 +181,11 @@ export async function proponiCodiciEsp(): Esito<{ aggiunte: number }> {
     const [catalogo, esistenti] = await Promise.all([
       selectAll<{ codice: string; descrizione: string; reparto: number | null; um: string | null; immagine_url: string | null }>((da, a) =>
         supabase.from('catalogo_articoli').select('codice, descrizione, reparto, um, immagine_url')
-          .eq('organization_id', orgId).eq('reparto', 5).ilike('descrizione', 'TUBOLARE%').order('codice').range(da, a)),
+          .eq('organization_id', orgId).eq('reparto', materiale === 'ferro' ? 2 : 5).ilike('descrizione', 'TUBOLARE%').order('codice').range(da, a)),
       selectAll<{ id: string; tubo: string | null; finitura: Finitura | null; codice_esp: string | null; fornitore_id: string | null }>((da, a) =>
         supabase.from('inox_articoli').select('id, tubo, finitura, codice_esp, fornitore_id').eq('organization_id', orgId).eq('tipo', 'profilo').order('id').range(da, a)),
     ])
-    const proposte = proposteTubi(catalogo, esistenti)
+    const proposte = proposteTubi(catalogo, esistenti, materiale)
     if (!proposte.length) return { aggiunte: 0 }
     const perCodice = new Map(catalogo.map(c => [c.codice, c]))
     const primo = await prossimo(supabase, orgId, 'profilo')

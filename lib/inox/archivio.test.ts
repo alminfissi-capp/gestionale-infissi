@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { articoliDaListino, costoArticolo, collegabileAProfilo, collegabileAVetro, idEdilsider, urlFotoMagazzino, impostazioniDaListino, listinoDaArchivio, overDaTenere } from '@/lib/inox/archivio'
+import { articoliDaListino, costoArticolo, collegabileAProfilo, collegabileAVetro, idEdilsider, profiliDisponibili, urlFotoMagazzino, impostazioniDaListino, listinoDaArchivio, overDaTenere } from '@/lib/inox/archivio'
 import { listinoIniziale } from '@/lib/inox/listino'
 import type { ArticoloInox } from '@/types/inox'
 
@@ -114,5 +114,19 @@ describe('collegabileAVetro', () => {
   it('solo articoli venduti a m²', () => {
     expect(collegabileAVetro('MQ')).toBe(true); expect(collegabileAVetro('m2')).toBe(true)
     expect(collegabileAVetro('PZ')).toBe(false); expect(collegabileAVetro(null)).toBe(false)
+  })
+})
+
+describe('profiliDisponibili e listino a 5 finiture', () => {
+  it('chiavi tubo|finitura dei soli profili', () => {
+    const s = profiliDisponibili([
+      { tipo: 'profilo', tubo: '40x40x2', finitura: 'sat' }, { tipo: 'profilo', tubo: '40x40x2', finitura: 'nero' },
+      { tipo: 'vetro', tubo: null, finitura: null },
+    ])
+    expect([...s]).toEqual(['40x40x2|sat', '40x40x2|nero'])
+  })
+  it('il listino vecchio diventa archivio anche con finiture nuove', () => {
+    const l = listinoIniziale(); l.prices.over = { '40x40x2|lucido': 12, '40x40x2|xx': 3 }
+    expect(articoliDaListino(l).filter(a => a.tipo === 'profilo').map(a => a.finitura)).toEqual(['lucido'])
   })
 })

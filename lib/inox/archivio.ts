@@ -3,6 +3,7 @@
 // (€/kg, guarnizione, taglio barre). Spec 2026-12-13. Puro, senza Supabase.
 import { InoxEngine as E, type Finitura, type PrezziProgetto } from '@/lib/inox/motore'
 import { costoAlMetro } from '@/lib/inox/esp'
+import { eFinitura } from '@/lib/inox/finiture'
 import type { ArticoloInox, ListinoInox } from '@/types/inox'
 
 export interface ImpostazioniInox {
@@ -33,6 +34,11 @@ export function urlFotoMagazzino(percorso: string | null, baseSupabase: string |
 /** Un vetro costa a m²: si collegano solo articoli venduti a m² */
 export function collegabileAVetro(um: string | null): boolean {
   return /^m(q|2|²)$/i.test((um ?? '').trim())
+}
+
+/** Profili dell'archivio usabili in progettazione: chiavi «tubo|finitura» */
+export function profiliDisponibili(articoli: Pick<ArticoloInox, 'tipo' | 'tubo' | 'finitura'>[]): Set<string> {
+  return new Set(articoli.filter(a => a.tipo === 'profilo' && a.tubo && a.finitura).map(a => `${a.tubo}|${a.finitura}`))
 }
 
 /** Il fornitore Edilsider (prezzi dal lettore ESP), riconosciuto dal nome */
@@ -79,8 +85,8 @@ export function articoliDaListino(l: ListinoInox): Omit<ArticoloInox, 'id'>[] {
   const out: Omit<ArticoloInox, 'id'>[] = []
   for (const [chiave, costo] of Object.entries(l.prices.over)) {
     const [tubo, fin] = chiave.split('|')
-    if (!(tubo in E.CAT) || (fin !== 'sat' && fin !== 'grezzo')) continue
-    out.push({ ...vuoto('profilo', out.length), tubo, finitura: fin as Finitura, descrizione: `${E.util.kname(tubo)} ${E.util.finName(fin)}`, costo_manuale: costo })
+    if (!(tubo in E.CAT) || !eFinitura(fin)) continue
+    out.push({ ...vuoto('profilo', out.length), tubo, finitura: fin, descrizione: `${E.util.kname(tubo)} ${E.util.finName(fin)}`, costo_manuale: costo })
   }
   l.acc.forEach((a, i) => out.push({ ...vuoto('accessorio', i), codice: a.c || null, descrizione: a.d, q: a.q, m: a.m, costo_manuale: a.p }))
   Object.entries(l.vetri).forEach(([nome, prezzo], i) => {
