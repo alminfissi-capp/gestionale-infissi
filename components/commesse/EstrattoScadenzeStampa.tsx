@@ -32,7 +32,7 @@ export default function EstrattoScadenzeStampa({ righe, totali, filtri, allegati
     <>
       <div className="print:hidden sticky top-0 z-10 flex items-center gap-2 border-b bg-gray-100 px-4 py-3">
         <Button variant="ghost" className="h-11" onClick={() => window.close()}><X className="mr-1.5 h-4 w-4" />Chiudi</Button>
-        <p className="flex-1 text-sm text-gray-600">Per il PDF: Stampa → «Salva come PDF», orientamento orizzontale.</p>
+        <p className="flex-1 text-sm text-gray-600">Per il PDF: aspetta che le miniature siano caricate, poi Stampa → «Salva come PDF». Il clic su una miniatura apre l&apos;allegato (vale un&apos;ora).</p>
         <Button className="h-11" onClick={() => window.print()}><Printer className="mr-1.5 h-4 w-4" />Stampa</Button>
       </div>
 
@@ -72,7 +72,9 @@ export default function EstrattoScadenzeStampa({ righe, totali, filtri, allegati
               </thead>
               <tbody>
                 {righe.map(r => {
+                  // Miniatura dal server (la foto originale puo' pesare MB); il clic apre l'allegato intero
                   const url = r.allegato ? allegati[r.allegato] : undefined
+                  const mini = r.allegato ? `/api/scadenze/miniatura?p=${encodeURIComponent(r.allegato)}` : undefined
                   return (
                     <tr key={r.id} className="break-inside-avoid border-b border-gray-200 align-top">
                       <td className="whitespace-nowrap py-1.5 pr-2">{r.data ? dataIt(r.data) : 'Da programmare'}</td>
@@ -89,9 +91,10 @@ export default function EstrattoScadenzeStampa({ righe, totali, filtri, allegati
                         {r.fatture.map((f, i) => <p key={i}>{testoFattura(f)}</p>)}
                       </td>
                       <td className="py-1.5">
-                        {url && (
+                        {mini && (
                           <a href={url} target="_blank" rel="noreferrer">
-                            <img src={url} alt="Allegato" className="h-[25mm] max-w-[35mm] rounded border border-gray-200 object-contain" />
+                            <img src={mini} alt="Allegato" loading="eager" className="h-[25mm] max-w-[35mm] rounded border border-gray-200 object-contain"
+                              onError={e => { e.currentTarget.style.display = 'none' }} />
                           </a>
                         )}
                       </td>

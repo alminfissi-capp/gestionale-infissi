@@ -61,9 +61,12 @@ const dataValida = (v: unknown): v is string => {
 const primo = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v)
 
 export function leggiFiltri(p: Record<string, string | string[] | undefined>, oggi: string): FiltriEstratto {
-  const anno = oggi.slice(0, 4)
-  let dal = dataValida(primo(p.dal)) ? primo(p.dal)! : `${anno}-01-01`
-  let al = dataValida(primo(p.al)) ? primo(p.al)! : `${anno}-12-31`
+  // Se una sola data e' buona, l'altra prende l'anno di quella; se nessuna, l'anno di oggi
+  const dalOk = dataValida(primo(p.dal)) ? primo(p.dal)! : null
+  const alOk = dataValida(primo(p.al)) ? primo(p.al)! : null
+  const anno = (dalOk ?? alOk ?? oggi).slice(0, 4)
+  let dal = dalOk ?? `${anno}-01-01`
+  let al = alOk ?? `${anno}-12-31`
   if (dal > al) [dal, al] = [al, dal]
   const chieste = (primo(p.cat) ?? '').split(',').filter((c): c is CategoriaScadenza => (CATEGORIE_SCADENZA as string[]).includes(c))
   const categorie = chieste.length ? CATEGORIE_SCADENZA.filter(c => chieste.includes(c)) : [...CATEGORIE_SCADENZA]
@@ -125,7 +128,7 @@ export const dataIt = (iso: string) => { const [y, m, d] = iso.split('-'); retur
 export function testoFattura(f: FatturaEstratto): string {
   const tipo = f.tipo === 'nota_credito' ? 'N.C.' : 'Fatt.'
   const stato = f.stato ? ETICHETTA_STATO_FATTURA[f.stato] : 'non trovata su FiC'
-  return `${tipo} ${f.numero || 's.n.'} del ${dataIt(f.data)} · ${euro(f.quota)} · ${stato}`
+  return `${tipo} ${f.numero || 's.n.'}${f.data ? ` del ${dataIt(f.data)}` : ''} · ${euro(f.quota)} · ${stato}`
 }
 
 export function nomeFileEstratto(f: FiltriEstratto): string {
@@ -138,4 +141,9 @@ export function immagineAllegato(fotoPath: string | null, anteprimaPath: string 
   if (anteprimaPath) return anteprimaPath
   if (fotoPath && !/\.pdf$/i.test(fotoPath)) return fotoPath
   return null
+}
+
+/** Gli allegati stanno sotto `<organizzazione>/…`: un percorso chiesto dal browser deve stare li' */
+export function percorsoDellOrg(percorso: string, orgId: string): boolean {
+  return percorso.startsWith(`${orgId}/`) && !percorso.split('/').includes('..')
 }

@@ -31,4 +31,15 @@ describe('creaExcelEstratto', () => {
     expect(tot).toContain(1200)
     expect(tot).not.toContain(2199)
   })
+  it('riga con immagine e molte fatture: alta abbastanza per il testo', async () => {
+    const fatture = Array.from({ length: 8 }, (_, i) => ({ tipo: 'fattura' as const, numero: String(i), data: '2026-02-02', quota: 10, stato: 'pagata' as const }))
+    const r = [{ ...righe[0], fatture }]
+    const buf = await creaExcelEstratto(r, totaliEstratto(r), f, { 'p/a.jpg': PNG })
+    const wb = new ExcelJS.Workbook()
+    await wb.xlsx.load(buf as unknown as ExcelJS.Buffer)
+    const ws = wb.worksheets[0]
+    let riga = 0
+    ws.eachRow((row, n) => { if (row.getCell(2).value === 'Rossi srl') riga = n })
+    expect(ws.getRow(riga).height).toBeGreaterThanOrEqual(8 * 13)
+  })
 })

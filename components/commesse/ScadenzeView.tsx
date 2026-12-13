@@ -499,10 +499,10 @@ export default function ScadenzeView({
       </div>
       </DndContext>
 
-      {/* Ricerca a testo libero dentro l'anno. Montata solo da aperta: ogni
-          ricerca riparte con la casella vuota */}
       {estratto && <DialogEstrattoScadenze anno={anno} onChiudi={() => setEstratto(false)} />}
 
+      {/* Ricerca a testo libero dentro l'anno. Montata solo da aperta: ogni
+          ricerca riparte con la casella vuota */}
       {ricerca && (
         <DialogRicercaScadenze
           open

@@ -2,6 +2,7 @@
 // Non e' una server action: la chiamano solo codice server che ha gia' controllato l'accesso.
 import { createClient } from '@/lib/supabase/server'
 import { getOrgId } from '@/lib/auth'
+import { getMyPermissions } from '@/lib/permessi'
 import { selectAll } from '@/lib/supabase/paginate'
 import { oggiRoma, statoPagamento } from '@/lib/fic/stato-pagamento'
 import { immagineAllegato, selezionaRighe, type FatturaEstratto, type FiltriEstratto, type RigaEstratto } from '@/lib/estratto-scadenze'
@@ -33,8 +34,11 @@ export async function getEstrattoScadenze(f: FiltriEstratto): Promise<RigaEstrat
   })) as unknown as RigaScadenza[]
 
   // Fatture collegate: quote per scadenza, poi documenti con le rate per lo stato di pagamento
+  // Chi non vede le Fatture fornitori non le vede neanche nell'estratto (come nelle righe delle scadenze)
+  const { permessi } = await getMyPermissions()
+  const vedeFatture = permessi.fatture_fornitori !== 'nessuno'
   const collegamenti: { scadenza_id: string; fic_documento_id: number | string; tipo_documento: TipoFatturaFornitore; importo: number | string }[] = []
-  for (const ids of aBlocchi(scadenze.map(s => s.id))) {
+  for (const ids of vedeFatture ? aBlocchi(scadenze.map(s => s.id)) : []) {
     collegamenti.push(...await selectAll<(typeof collegamenti)[number]>((da, a) =>
       supabase.from('scadenze_fatture').select('scadenza_id, fic_documento_id, tipo_documento, importo')
         .eq('organization_id', orgId).in('scadenza_id', ids).order('id').range(da, a)))

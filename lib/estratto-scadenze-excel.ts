@@ -7,6 +7,7 @@ import {
 
 const FORMATO_EURO = '#,##0.00 [$€-410]'
 const ALTEZZA_CON_IMMAGINE = 62 // punti
+const ALTEZZA_LINEA = 13 // punti per riga di testo
 const MINIATURA = { width: 90, height: 78 } // pixel
 
 const estensione = (b: Buffer): 'png' | 'jpeg' | 'gif' | null =>
@@ -56,7 +57,9 @@ export async function creaExcelEstratto(
       // ExcelJS vuole il Buffer di Node; il tipo dichiarato e' piu' stretto di quello di Node 22+
       const id = wb.addImage({ buffer: img as unknown as ExcelJS.Buffer, extension: ext })
       ws.addImage(id, { tl: { col: 9.05, row: riga.number - 1 + 0.05 }, ext: MINIATURA, editAs: 'oneCell' })
-      riga.height = ALTEZZA_CON_IMMAGINE
+      // Con molte fatture o una descrizione lunga il testo non va tagliato dall'altezza fissa
+      const linee = Math.max(r.fatture.length, r.descrizione.split('\n').length, 1)
+      riga.height = Math.max(ALTEZZA_CON_IMMAGINE, linee * ALTEZZA_LINEA)
     }
   }
 

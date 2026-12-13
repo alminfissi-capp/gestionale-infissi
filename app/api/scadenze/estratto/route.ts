@@ -1,7 +1,6 @@
 // Estratto scadenze in Excel (.xlsx) con le miniature degli allegati.
 // Spec docs/superpowers/specs/2026-12-13-estratto-scadenze-design.md
 import { NextResponse } from 'next/server'
-import sharp from 'sharp'
 import { requireAccesso } from '@/lib/permessi'
 import { createClient } from '@/lib/supabase/server'
 import { oggiRoma } from '@/lib/fic/stato-pagamento'
@@ -9,6 +8,7 @@ import { leggiFiltri, nomeFileEstratto, totaliEstratto } from '@/lib/estratto-sc
 import { BUCKET_SCADENZE, getEstrattoScadenze } from '@/lib/estratto-scadenze-db'
 import { creaExcelEstratto } from '@/lib/estratto-scadenze-excel'
 import { aggiornaInParallelo } from '@/lib/inox/coda-prezzi'
+import { miniaturaJpeg } from '@/lib/estratto-scadenze-miniatura'
 
 export const maxDuration = 120
 
@@ -24,8 +24,7 @@ export async function GET(req: Request) {
   await aggiornaInParallelo(percorsi, 6, async percorso => {
     const { data, error } = await supabase.storage.from(BUCKET_SCADENZE).download(percorso)
     if (error || !data) return false
-    miniature[percorso] = await sharp(Buffer.from(await data.arrayBuffer())).rotate()
-      .resize({ width: 240, height: 210, fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 70 }).toBuffer()
+    miniature[percorso] = await miniaturaJpeg(Buffer.from(await data.arrayBuffer()))
     return true
   }, () => false)
 

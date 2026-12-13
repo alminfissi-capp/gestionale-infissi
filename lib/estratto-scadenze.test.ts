@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  filtriInUrl, immagineAllegato, leggiFiltri, nomeFileEstratto, selezionaRighe, testoFattura, totaliEstratto,
+  filtriInUrl, immagineAllegato, percorsoDellOrg, leggiFiltri, nomeFileEstratto, selezionaRighe, testoFattura, totaliEstratto,
   type FiltriEstratto, type RigaEstratto,
 } from '@/lib/estratto-scadenze'
 
@@ -81,4 +81,21 @@ it("immagineAllegato: anteprima del PDF, foto se immagine, niente se PDF senza a
   expect(immagineAllegato('a/f.png', null)).toBe('a/f.png')
   expect(immagineAllegato('a/f.PDF', null)).toBeNull()
   expect(immagineAllegato(null, null)).toBeNull()
+})
+
+it('fattura sparita senza data: niente «del undefined»', () => {
+  expect(testoFattura({ tipo: 'fattura', numero: null, data: '', quota: 120, stato: null })).toBe('Fatt. s.n. · 120,00 € · non trovata su FiC')
+})
+
+it("una sola data valida: l'altra prende l'anno di quella", () => {
+  expect(leggiFiltri({ dal: 'xx', al: '2025-03-01' }, '2026-07-10')).toMatchObject({ dal: '2025-01-01', al: '2025-03-01' })
+  expect(leggiFiltri({ dal: '2024-05-01', al: 'yy' }, '2026-07-10')).toMatchObject({ dal: '2024-05-01', al: '2024-12-31' })
+})
+
+it("percorsoDellOrg: solo file della propria organizzazione, niente risalite", () => {
+  const org = '00000000-0000-0000-0000-000000000001'
+  expect(percorsoDellOrg(`${org}/scadenze/x/1.jpg`, org)).toBe(true)
+  expect(percorsoDellOrg(`99999999-0000-0000-0000-000000000001/scadenze/x/1.jpg`, org)).toBe(false)
+  expect(percorsoDellOrg(`${org}/../altra/1.jpg`, org)).toBe(false)
+  expect(percorsoDellOrg('', org)).toBe(false)
 })

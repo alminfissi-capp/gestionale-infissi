@@ -2,12 +2,13 @@
 
 // Filtri dell'estratto scadenze: periodo, tipologie, stato; poi stampa (PDF) o Excel.
 import { useState } from 'react'
-import { FileSpreadsheet, Printer } from 'lucide-react'
+import { toast } from 'sonner'
+import { FileSpreadsheet, Loader2, Printer } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import {
-  CATEGORIE_SCADENZA, ETICHETTA_CATEGORIA, ETICHETTA_STATO_FILTRO, filtriInUrl, type FiltriEstratto, type StatoFiltro,
+  CATEGORIE_SCADENZA, ETICHETTA_CATEGORIA, ETICHETTA_STATO_FILTRO, filtriInUrl, nomeFileEstratto, type FiltriEstratto, type StatoFiltro,
 } from '@/lib/estratto-scadenze'
 
 export default function DialogEstrattoScadenze({ anno, onChiudi }: { anno: number; onChiudi: () => void }) {
@@ -18,6 +19,28 @@ export default function DialogEstrattoScadenze({ anno, onChiudi }: { anno: numbe
   const periodoValido = /^\d{4}-\d{2}-\d{2}$/.test(f.dal) && /^\d{4}-\d{2}-\d{2}$/.test(f.al) && f.dal <= f.al
   const pronto = periodoValido && f.categorie.length > 0
   const query = filtriInUrl(f)
+  const [preparando, setPreparando] = useState(false)
+
+  // fetch e non un link: con molti allegati servono decine di secondi, serve vedere che lavora
+  // (e non partire due volte); un errore diventa un messaggio, non un file HTML scaricato
+  const esportaExcel = async () => {
+    setPreparando(true)
+    try {
+      const res = await fetch(`/api/scadenze/estratto?${query}`)
+      const tipo = res.headers.get('Content-Type') ?? ''
+      if (!res.ok || !tipo.includes('spreadsheetml')) throw new Error()
+      const url = URL.createObjectURL(await res.blob())
+      const a = document.createElement('a')
+      a.href = url
+      a.download = `${nomeFileEstratto(f)}.xlsx`
+      a.click()
+      setTimeout(() => URL.revokeObjectURL(url), 10_000)
+    } catch {
+      toast.error("Excel non creato: riprova, o restringi il periodo se le scadenze sono molte")
+    } finally {
+      setPreparando(false)
+    }
+  }
 
   return (
     <Dialog open onOpenChange={o => { if (!o) onChiudi() }}>
@@ -37,7 +60,9 @@ export default function DialogEstrattoScadenze({ anno, onChiudi }: { anno: numbe
               <Input type="date" className="h-11 text-base" value={f.al} onChange={e => cambia({ al: e.target.value })} />
             </label>
           </div>
-          {!periodoValido && <p className="text-sm text-rose-700">La data «al» deve venire dopo «dal».</p>}
+          {!periodoValido && (
+            <p className="text-sm text-rose-700">{!f.dal || !f.al ? 'Scrivi entrambe le date.' : 'La data «al» deve venire dopo «dal».'}</p>
+          )}
 
           <fieldset className="space-y-1">
             <legend className="mb-1 text-sm text-gray-600">Tipologie</legend>
@@ -75,10 +100,10 @@ export default function DialogEstrattoScadenze({ anno, onChiudi }: { anno: numbe
           </div>
         </div>
         <DialogFooter className="flex-row gap-2 border-t px-4 py-3">
-          <Button variant="outline" className="h-11 flex-1" disabled={!pronto} asChild={pronto}>
-            {pronto
-              ? <a href={`/api/scadenze/estratto?${query}`} download><FileSpreadsheet className="mr-1.5 h-4 w-4" />Esporta Excel</a>
-              : <span><FileSpreadsheet className="mr-1.5 h-4 w-4" />Esporta Excel</span>}
+          <Button variant="outline" className="h-11 flex-1" disabled={!pronto || preparando} onClick={() => void esportaExcel()}>
+            {preparando
+              ? <><Loader2 className="mr-1.5 h-4 w-4 animate-spin" />Preparo l&apos;Excel…</>
+              : <><FileSpreadsheet className="mr-1.5 h-4 w-4" />Esporta Excel</>}
           </Button>
           <Button className="h-11 flex-1" disabled={!pronto} onClick={() => window.open(`/scadenze/estratto?${query}`, '_blank')}>
             <Printer className="mr-1.5 h-4 w-4" />Stampa PDF
