@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useTransition, useEffect } from 'react'
+import { useState, useTransition } from 'react'
 import { useRouter, useSearchParams, usePathname } from 'next/navigation'
 import { toast } from 'sonner'
 import { Plus, Pencil, Trash2, ChevronLeft, ChevronRight, RefreshCw, Loader2 } from 'lucide-react'
@@ -15,7 +15,7 @@ import {
 } from '@/components/ui/alert-dialog'
 import DialogProdotto from './DialogProdotto'
 import { useSyncQueue } from './useSyncQueue'
-import { deleteProdotto, getPrezzoLive, warmupESPBackend } from '@/actions/magazzino'
+import { deleteProdotto, getPrezzoLive } from '@/actions/magazzino'
 import type { ArticoloCatalogo, PrezzoLive } from '@/types/catalogo-esp'
 import type { CategoriaMagazzino, Fornitore, PosizioneMagazzino, CatalogoArticolo } from '@/types/magazzino'
 import { REPARTI } from '@/types/catalogo-esp'
@@ -84,7 +84,9 @@ function CellSync({
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Errore'
       if (msg === 'timeout') {
-        toast.error(`${codice}: timeout — il backend CRM è in avvio (cold start), riprova tra 30 secondi`)
+        toast.error(`${codice}: il PC dell'ufficio non ha risposto in tempo, riprova`)
+      } else if (msg === 'spento') {
+        toast.error(`${codice}: nessun PC per i prezzi ESP acceso — resta il prezzo di prima`)
       } else {
         toast.error(`Errore: ${msg}`)
       }
@@ -156,7 +158,6 @@ export default function TabellaProdotti({ prodotti, totale, pagina, categorie, f
   )
 
   // Scalda il backend ESP al mount della pagina (fire & forget)
-  useEffect(() => { warmupESPBackend() }, [])
 
   // Lock globale: un solo sync alla volta; isPending=true durante router.refresh()
   const [syncingCodice, setSyncingCodice] = useState<string | null>(null)
