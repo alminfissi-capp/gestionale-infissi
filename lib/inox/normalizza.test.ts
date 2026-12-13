@@ -24,3 +24,20 @@ describe('normalizzaProgetto (prima di salvare quello che manda il browser)', ()
     expect(q.nodes.TA.items[0].fin).toBe('sat')
   })
 })
+
+describe('normalizzaProgetto: un solo materiale', () => {
+  const tutti = (p: ReturnType<typeof normalizzaProgetto>) => Object.values(p.nodes).flatMap(n => n.items.map(i => i.fin))
+  it('ferro: le finiture inox diventano nero, lo zincato resta', () => {
+    const p = E.migrate(E.defaultProject())
+    p.nodes.TA.items[0].fin = 'zincato'; p.nodes.TA.items[1].fin = 'lucido'
+    const n = normalizzaProgetto(p, 'ferro')
+    expect(n.nodes.TA.items[0].fin).toBe('zincato')
+    expect(tutti(n).every(f => f === 'nero' || f === 'zincato')).toBe(true)
+  })
+  it('inox (di base): una finitura di ferro diventa satinato, il lucido resta', () => {
+    const p = E.migrate(E.defaultProject())
+    p.nodes.TA.items[0].fin = 'nero'; p.nodes.TA.items[1].fin = 'lucido'
+    const n = normalizzaProgetto(p)
+    expect(n.nodes.TA.items[0].fin).toBe('sat'); expect(n.nodes.TA.items[1].fin).toBe('lucido')
+  })
+})

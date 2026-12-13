@@ -13,6 +13,7 @@ import { listinoDaArchivio, overDaTenere } from '@/lib/inox/archivio'
 import { caricaArchivio, completaListino, puoScrivereRilievo } from '@/lib/inox/archivio-db'
 import { calcolaVetrina, prezzoUnitarioRiga, profiloConPercentuali, tipologiaRiga } from '@/lib/inox/costi'
 import { normalizzaProgetto } from '@/lib/inox/normalizza'
+import type { Materiale } from '@/lib/inox/finiture'
 import { percorsiImmaginiInox, prossimoOrdine } from '@/lib/inox/campi'
 import { noteRigaInox } from '@/lib/inox/trasferimento'
 import { clienteDelRilievo } from '@/lib/fppro/calcolo/trasferimento'
@@ -239,7 +240,7 @@ async function toccaProgetto(supabase: Supabase, orgId: string, progettoId: stri
   await supabase.from('inox_progetti').update({ updated_at: new Date().toISOString() }).eq('organization_id', orgId).eq('id', progettoId)
 }
 
-export async function creaVetrina(progettoId: string): Esito<{ id: string }> {
+export async function creaVetrina(progettoId: string, materiale: Materiale = 'inox'): Esito<{ id: string }> {
   await requireAccesso('rilievo', 'scrittura')
   try {
     const supabase = await createClient()
@@ -248,8 +249,9 @@ export async function creaVetrina(progettoId: string): Esito<{ id: string }> {
     controlla(error)
     if (!p) return { errore: 'Progetto non trovato' }
     const n = await ordineSuccessivo(supabase, orgId, progettoId)
-    const progetto = nuovaVetrina(completaListino(p.listino as Partial<ListinoInox>), `${p.nome as string} – vetrina ${n}`, nomeCliente(p.cliente_snapshot as ClienteSnapshotRilievo))
-    const { data, error: eI } = await supabase.from('inox_vetrine').insert({ organization_id: orgId, progetto_id: progettoId, ordine: n, progetto, minuti: {} }).select('id').single()
+    if (materiale !== 'inox' && materiale !== 'ferro') return { errore: 'Materiale non valido' }
+    const progetto = nuovaVetrina(completaListino(p.listino as Partial<ListinoInox>), `${p.nome as string} – vetrina ${n}`, nomeCliente(p.cliente_snapshot as ClienteSnapshotRilievo), materiale)
+    const { data, error: eI } = await supabase.from('inox_vetrine').insert({ organization_id: orgId, progetto_id: progettoId, ordine: n, progetto, minuti: {}, materiale }).select('id').single()
     controlla(eI)
     await toccaProgetto(supabase, orgId, progettoId)
     return { id: (data as { id: string }).id }
@@ -263,7 +265,7 @@ export async function duplicaVetrina(id: string): Esito<{ id: string }> {
   try {
     const supabase = await createClient()
     const orgId = await getOrgId()
-    const { data: v, error } = await supabase.from('inox_vetrine').select('progetto_id, posizione, quantita, progetto, minuti, ordine').eq('organization_id', orgId).eq('id', id).maybeSingle()
+    const { data: v, error } = await supabase.from('inox_vetrine').select('progetto_id, posizione, quantita, progetto, minuti, ordine, materiale').eq('organization_id', orgId).eq('id', id).maybeSingle()
     controlla(error)
     if (!v) return { errore: 'Vetrina non trovata' }
     const ordine = await ordineSuccessivo(supabase, orgId, v.progetto_id as string)
@@ -306,14 +308,22 @@ export async function getVetrina(id: string): Esito<{ vetrina: VetrinaInoxRow; p
   }
 }
 
-export async function salvaVetrina(id: string, campi: Partial<{ progetto: ProgettoInox; minuti: Partial<MinutiFasi>; posizione: string; quantita: number }>): Esito<{ updated_at: string }> {
+/** materiale si cambia solo insieme al progetto (i tubi gia' portati alla nuova finitura) */
+export async function salvaVetrina(id: string, campi: Partial<{ progetto: ProgettoInox; minuti: Partial<MinutiFasi>; posizione: string; quantita: number; materiale: Materiale }>): Esito<{ updated_at: string }> {
   await requireAccesso('rilievo', 'scrittura')
   try {
     if (campi.quantita !== undefined && !(Number.isInteger(campi.quantita) && campi.quantita > 0)) return { errore: 'La quantità deve essere almeno 1' }
     const supabase = await createClient()
     const orgId = await getOrgId()
     const updated_at = new Date().toISOString()
-    const pulito = campi.progetto === undefined ? campi : { ...campi, progetto: normalizzaProgetto(campi.progetto) }
+    if (campi.materiale !== undefined && ((campi.materiale !== 'inox' && campi.materiale !== 'ferro') || campi.progetto === undefined)) return { errore: 'Materiale non valido' }
+    let materiale = campi.materiale
+    if (campi.progetto !== undefined && materiale === undefined) {
+      const { data: riga, error: eM } = await supabase.from('inox_vetrine').select('materiale').eq('organization_id', orgId).eq('id', id).maybeSingle()
+      controlla(eM)
+      materiale = ((riga?.materiale as Materiale | undefined) ?? 'inox')
+    }
+    const pulito = campi.progetto === undefined ? campi : { ...campi, progetto: normalizzaProgetto(campi.progetto, materiale) }
     const { data, error } = await supabase.from('inox_vetrine').update({ ...pulito, updated_at }).eq('organization_id', orgId).eq('id', id).select('progetto_id').maybeSingle()
     controlla(error)
     if (!data) return { errore: 'Vetrina non trovata' }

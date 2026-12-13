@@ -122,3 +122,11 @@ describe('conVetriArchivio', () => {
     expect(conVetriArchivio(progetto, null)).toBe(progetto)
   })
 })
+
+describe('nuovaVetrina di ferro', () => {
+  it('tutti i tubi della vetrina d’esempio diventano neri', () => {
+    const p = nuovaVetrina(listinoIniziale(), 'V', 'C', 'ferro')
+    expect(Object.values(p.nodes).every(n => n.items.every(i => i.fin === 'nero'))).toBe(true)
+    expect(Object.values(nuovaVetrina(listinoIniziale(), 'V', 'C').nodes).some(n => n.items.some(i => i.fin === 'grezzo'))).toBe(true)
+  })
+})
