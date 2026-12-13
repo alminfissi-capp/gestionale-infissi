@@ -431,7 +431,7 @@ export async function trasferisciInoxInPreventivi(
       const config: ConfigInoxRiga = { progettoId, vetrinaId: v.id, progetto: p, minuti: v.minuti, calcolo: voce }
       articoli.push({
         tipo: 'libera', listino_id: null, listino_libero_id: null, prodotto_id: null, accessori_selezionati: null,
-        accessori_griglia: null, tipologia: tipologiaRiga(p), categoria_nome: null,
+        accessori_griglia: null, tipologia: tipologiaRiga(p, v.materiale ?? 'inox'), categoria_nome: null,
         larghezza_mm: null, altezza_mm: null, larghezza_listino_mm: null, altezza_listino_mm: null, misura_arrotondata: false,
         finitura_nome: null, finitura_aumento: 0, finitura_aumento_euro: 0, note: noteRigaInox(p, v.posizione) || null,
         immagine_url: await disegnoPng(p), quantita: v.quantita, prezzo_base: null, prezzo_unitario: pu,

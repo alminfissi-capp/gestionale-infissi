@@ -61,8 +61,8 @@ export function descrizioneSchema(progetto: ProgettoInox): string {
   return progetto.frame.cols.flatMap(c => c.rows.map(r => NOMI_CELLA[r.type] ?? 'fisso')).join(' + ')
 }
 
-export function tipologiaRiga(progetto: ProgettoInox): string {
-  return `Vetrina inox ${descrizioneSchema(progetto)} ${Math.round(progetto.frame.L)}x${Math.round(progetto.frame.H)}`
+export function tipologiaRiga(progetto: ProgettoInox, materiale: 'inox' | 'ferro' = 'inox'): string {
+  return `${materiale === 'ferro' ? 'Vetrina in ferro' : 'Vetrina inox'} ${descrizioneSchema(progetto)} ${Math.round(progetto.frame.L)}x${Math.round(progetto.frame.H)}`
 }
 
 /** Barre intere per codice profilo ("40x40x2|sat"), sommate su una o piu' vetrine: per RiepilogoCosti */

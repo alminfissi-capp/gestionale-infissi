@@ -38,3 +38,15 @@ describe('distinta: intestazione sicura per Excel', () => {
     expect(prima).toBe('Vetrina 1 – SOMMA(A1) x b – q.tà 1')
   })
 })
+
+describe('schedaOfficina con il materiale', () => {
+  it('ferro: niente «acciaio inox AISI 304» nella descrizione; inox invariata', async () => {
+    const { InoxEngine: E } = await import('@/lib/inox/motore')
+    const { schedaOfficina } = await import('@/lib/inox/documenti')
+    const p = E.defaultProject()
+    expect(schedaOfficina(p, 'inox')).toBe(E.html.sheetBody(p))
+    const f = schedaOfficina(p, 'ferro')
+    expect(f).not.toContain('acciaio inox')
+    expect(f).toContain('Serramento in tubolare di ferro')
+  })
+})

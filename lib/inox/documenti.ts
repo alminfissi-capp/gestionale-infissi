@@ -30,3 +30,9 @@ export function nomeFileDistinta(cliente: string): string {
   const pulito = cliente.replace(/[^\p{L}\p{N} _.-]/gu, '').trim()
   return pulito ? `${pulito}_distinta_inox.csv` : 'distinta_inox.csv'
 }
+
+/** Scheda d'officina del motore; per il ferro la descrizione non dice «acciaio inox AISI 304» (il motore lo scrive fisso) */
+export function schedaOfficina(p: ProgettoInox, materiale: 'inox' | 'ferro'): string {
+  const html = E.html.sheetBody(p)
+  return materiale === 'ferro' ? html.replace('Serramento in tubolare acciaio inox AISI 304', 'Serramento in tubolare di ferro') : html
+}
