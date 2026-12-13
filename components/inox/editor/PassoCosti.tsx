@@ -7,12 +7,15 @@ import { useMemo } from 'react'
 import RiepilogoCosti from '@/components/rilievo-fp/RiepilogoCosti'
 import { Input } from '@/components/ui/input'
 import { barreVetrina, calcolaVetrina, FASI_MINUTI } from '@/lib/inox/costi'
+import { FINITURE, materialeDi, nomeFinitura, type Finitura } from '@/lib/inox/finiture'
 import { InoxEngine as E } from '@/lib/inox/motore'
 import type { ProfiloCalcolo } from '@/lib/fppro/calcolo/tipi'
 import CampoNumero from './CampoNumero'
 import type { Vetrina } from './useVetrina'
 
 const { f0, f1, eur, kname, finName } = E.util
+// Materiale della vetrina dalla finitura del primo tubo (una vetrina e' di un solo materiale)
+const P0 = (p: { nodes: Record<string, { items: { fin: Finitura }[] }> }): Finitura => Object.values(p.nodes).flatMap(n => n.items)[0]?.fin ?? 'sat'
 const NOMI_FASI = { taglio: 'Taglio', lavorazione: 'Lavorazione', montaggio: 'Montaggio', assemblaggio: 'Assemblaggio', posa: 'Posa in opera' } as const
 
 export default function PassoCosti({ v, profilo }: { v: Vetrina; profilo: ProfiloCalcolo | null }) {
@@ -85,7 +88,7 @@ export default function PassoCosti({ v, profilo }: { v: Vetrina; profilo: Profil
             </tbody>
           </table>
         </div>
-        <p className="mt-2 text-xs text-muted-foreground">€ al metro vuoto = peso × €/kg del listino ({eur(p.prices.kg.sat)}/kg satinato, {eur(p.prices.kg.grezzo)}/kg grezzo).</p>
+        <p className="mt-2 text-xs text-muted-foreground">€ al metro vuoto = peso × €/kg del listino ({FINITURE.filter(f => materialeDi(f) === materialeDi(P0(p))).map(f => `${eur(p.prices.kg[f] ?? 0)}/kg ${nomeFinitura(f)}`).join(', ')}).</p>
       </div>
 
       <div className="space-y-4 rounded-xl border bg-white p-4">

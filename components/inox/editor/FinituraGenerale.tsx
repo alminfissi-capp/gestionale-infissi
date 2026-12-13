@@ -8,7 +8,10 @@ import type { Vetrina } from './useVetrina'
 
 const NOMI: Record<Finitura, { pulsante: string; tubi: string }> = {
   sat: { pulsante: 'Satinati', tubi: 'satinati' },
+  lucido: { pulsante: 'Lucidi', tubi: 'lucidi' },
   grezzo: { pulsante: 'Grezzi', tubi: 'grezzi' },
+  nero: { pulsante: 'Neri', tubi: 'neri' },
+  zincato: { pulsante: 'Zincati', tubi: 'zincati' },
 }
 
 export default function FinituraGenerale({ v }: { v: Vetrina }) {
