@@ -10,9 +10,9 @@ import CampoNumero from '@/components/inox/editor/CampoNumero'
 import { aggiungiArticoloInox, collegaCodiceInox, confermaCodiceInox } from '@/actions/inox-archivio'
 import type { ModoAccessorio } from '@/lib/inox/motore'
 import type { ArticoloInox } from '@/types/inox'
-import { Miniatura, PrezzoEsp, StatoCodice } from './comune'
+import { Miniatura, PrezzoEsp, PrezzoMagazzino, StatoCodice } from './comune'
 import { MODI_ACCESSORIO } from './modi'
-import CercaEsp from './CercaEsp'
+import CercaArticolo from './CercaArticolo'
 import type { AzioniArchivio } from './ArchivioInox'
 
 export default function TabellaAccessori({ articoli, azioni }: { articoli: ArticoloInox[]; azioni: AzioniArchivio }) {
@@ -28,7 +28,7 @@ export default function TabellaAccessori({ articoli, azioni }: { articoli: Artic
     else azioni.aggiunto(r.articolo)
   }
   const scarta = async (a: ArticoloInox) => {
-    if (!confirm(`Togliere il collegamento a ${a.codice_esp}? Resta il costo scritto a mano, se c'è.`)) return
+    if (!confirm(`Togliere il collegamento a ${a.codice_esp ?? a.codice}? Resta il costo scritto a mano, se c'è.`)) return
     const r = await confermaCodiceInox(a.id, false)
     if ('errore' in r) toast.error(r.errore)
     else azioni.riga(r.articolo)
@@ -37,7 +37,7 @@ export default function TabellaAccessori({ articoli, azioni }: { articoli: Artic
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap gap-2">
-        <Button variant="outline" className="h-11" onClick={() => setCerca('nuovo')}><Search className="mr-1 size-4" />Cerca in ESP</Button>
+        <Button variant="outline" className="h-11" onClick={() => setCerca('nuovo')}><Search className="mr-1 size-4" />Aggiungi / collega</Button>
         <Button variant="ghost" className="h-11" disabled={aggiungendo} onClick={() => void aMano()}>
           {aggiungendo ? <Loader2 className="mr-1 size-4 animate-spin" /> : <Plus className="mr-1 size-4" />}Riga a mano
         </Button>
@@ -49,7 +49,7 @@ export default function TabellaAccessori({ articoli, azioni }: { articoli: Artic
             <div className="flex min-w-0 gap-3">
               <Miniatura url={a.immagine_url} alt={a.codice_esp ?? a.descrizione} />
               <div className="min-w-0 flex-1 space-y-2">
-                {a.codice_esp
+                {a.codice_esp || a.fornitore_id
                   ? <StatoCodice a={a} onConferma={() => {}} onScarta={() => void scarta(a)} />
                   : <Input key={`c-${a.codice}`} className="h-11 max-w-48 text-base" placeholder="Codice" defaultValue={a.codice ?? ''}
                       onBlur={e => { if (e.target.value !== (a.codice ?? '')) void azioni.modifica(a.id, { codice: e.target.value }) }} />}
@@ -66,7 +66,7 @@ export default function TabellaAccessori({ articoli, azioni }: { articoli: Artic
               </div>
             </div>
             <div className="space-y-1">
-              <PrezzoEsp a={a} unita="€ cad." />
+              {a.fornitore_id ? <PrezzoMagazzino a={a} unita="€ cad." onRiga={azioni.riga} /> : <PrezzoEsp a={a} unita="€ cad." />}
               <CampoNumero passo="0.01" nonNegativo vuotoNull placeholder="€ cad. a mano" valore={a.costo_manuale}
                 onConferma={n => void azioni.modifica(a.id, { costo_manuale: n })} />
             </div>
@@ -76,14 +76,14 @@ export default function TabellaAccessori({ articoli, azioni }: { articoli: Artic
                   {azioni.inAggiornamento.has(a.id) ? <Loader2 className="mr-1 size-4 animate-spin" /> : <RefreshCw className="mr-1 size-4" />}Prezzo
                 </Button>
               )}
-              <Button variant="ghost" className="h-11" onClick={() => setCerca(a)}><Link2 className="mr-1 size-4" />{a.codice_esp ? 'Cambia' : 'Collega'}</Button>
+              <Button variant="ghost" className="h-11" onClick={() => setCerca(a)}><Link2 className="mr-1 size-4" />{a.codice_esp || a.fornitore_id ? 'Cambia' : 'Collega'}</Button>
               <Button variant="ghost" size="icon" className="size-11" aria-label="Elimina accessorio" onClick={() => void azioni.elimina(a)}><Trash2 className="size-4" /></Button>
             </div>
           </div>
         ))}
       </div>
-      <CercaEsp aperto={cerca !== null} key={cerca === null ? 'chiuso' : cerca === 'nuovo' ? 'nuovo' : cerca.id}
-        titolo={cerca === 'nuovo' ? 'Aggiungi un accessorio da ESP' : 'Collega a un codice ESP'}
+      <CercaArticolo aperto={cerca !== null} key={cerca === null ? 'chiuso' : cerca === 'nuovo' ? 'nuovo' : cerca.id}
+        titolo={cerca === 'nuovo' ? 'Aggiungi un accessorio' : 'Collega a un codice'}
         testoIniziale={cerca && cerca !== 'nuovo' ? (cerca.codice ?? '') : ''}
         onChiudi={() => setCerca(null)}
         onScegli={async r => {
@@ -93,7 +93,7 @@ export default function TabellaAccessori({ articoli, azioni }: { articoli: Artic
           if ('errore' in esito) { toast.error(esito.errore); return }
           if (cerca === 'nuovo') azioni.aggiunto(esito.articolo); else azioni.riga(esito.articolo)
           setCerca(null)
-          void azioni.aggiornaPrezzo(esito.articolo.id, true)
+          if (esito.articolo.codice_esp) void azioni.aggiornaPrezzo(esito.articolo.id, true)
         }} />
     </div>
   )

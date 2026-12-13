@@ -12,8 +12,8 @@ import { aggiornaInParallelo } from '@/lib/inox/coda-prezzi'
 import { InoxEngine as E, type Finitura } from '@/lib/inox/motore'
 import type { ImpostazioniInox } from '@/lib/inox/archivio'
 import type { ArticoloInox } from '@/types/inox'
-import { Miniatura, PrezzoEsp, StatoCodice } from './comune'
-import CercaEsp from './CercaEsp'
+import { Miniatura, PrezzoEsp, PrezzoMagazzino, StatoCodice } from './comune'
+import CercaArticolo from './CercaArticolo'
 import type { AzioniArchivio } from './ArchivioInox'
 
 const ordineTubo = (a: ArticoloInox) => {
@@ -65,7 +65,7 @@ export default function TabellaProfili({ articoli, impostazioni, azioni }: {
     else azioni.aggiunto(r.articolo)
   })
   const conferma = (a: ArticoloInox, si: boolean) => esegui(a.id, async () => {
-    if (!si && !confirm(`Togliere il codice ${a.codice_esp}? Il tubo tornerà a peso × €/kg.`)) return
+    if (!si && !confirm(`Togliere il codice ${a.codice_esp ?? a.codice}? Il tubo tornerà a peso × €/kg.`)) return
     if (si && a.costo_manuale !== null && !confirm(`Il costo scritto a mano (${a.costo_manuale} €/m) lascerà il posto al prezzo ESP. Confermare?`)) return
     const r = await confermaCodiceInox(a.id, si)
     if ('errore' in r) { toast.error(r.errore); return }
@@ -110,7 +110,7 @@ export default function TabellaProfili({ articoli, impostazioni, azioni }: {
               </div>
             </div>
             <div className="space-y-1">
-              <PrezzoEsp a={a} unita="€/m" />
+              {a.fornitore_id ? <PrezzoMagazzino a={a} unita="€/m" onRiga={azioni.riga} /> : <PrezzoEsp a={a} unita="€/m" />}
               <CampoNumero passo="0.001" nonNegativo vuotoNull placeholder="€/m a mano" valore={a.costo_manuale}
                 onConferma={n => void azioni.modifica(a.id, { costo_manuale: n })} />
             </div>
@@ -120,7 +120,7 @@ export default function TabellaProfili({ articoli, impostazioni, azioni }: {
                   {azioni.inAggiornamento.has(a.id) ? <Loader2 className="mr-1 size-4 animate-spin" /> : <RefreshCw className="mr-1 size-4" />}Prezzo
                 </Button>
               )}
-              <Button variant="ghost" className="h-11" onClick={() => setCollega(a)}><Link2 className="mr-1 size-4" />{a.codice_esp ? 'Cambia' : 'Collega'}</Button>
+              <Button variant="ghost" className="h-11" onClick={() => setCollega(a)}><Link2 className="mr-1 size-4" />{a.codice_esp || a.fornitore_id ? 'Cambia' : 'Collega'}</Button>
               <Button variant="ghost" size="icon" className="size-11" aria-label="Elimina profilo" onClick={() => void azioni.elimina(a)}><Trash2 className="size-4" /></Button>
             </div>
           </div>
@@ -146,7 +146,7 @@ export default function TabellaProfili({ articoli, impostazioni, azioni }: {
         </div>
       </section>
 
-      <CercaEsp aperto={collega !== null} titolo={collega ? `Codice ESP per ${E.util.kname(collega.tubo!)} ${E.util.finName(collega.finitura!)}` : ''}
+      <CercaArticolo aperto={collega !== null} soloBarraOMetro titolo={collega ? `Codice per ${E.util.kname(collega.tubo!)} ${E.util.finName(collega.finitura!)}` : ''}
         testoIniziale={collega?.tubo ? collega.tubo.toUpperCase().replace('.', ',') : ''}
         key={collega?.id ?? 'chiuso'} onChiudi={() => setCollega(null)}
         onScegli={async r => {
@@ -154,7 +154,7 @@ export default function TabellaProfili({ articoli, impostazioni, azioni }: {
           if ('errore' in r2) { toast.error(r2.errore); return }
           azioni.riga(r2.articolo)
           setCollega(null)
-          void azioni.aggiornaPrezzo(r2.articolo.id, true)
+          if (r2.articolo.codice_esp) void azioni.aggiornaPrezzo(r2.articolo.id, true)
         }} />
     </div>
   )

@@ -52,10 +52,12 @@ export interface PropostaTubo { id: string | null; tubo: string; finitura: Finit
  */
 export function proposteTubi(
   catalogo: { codice: string; descrizione: string; reparto: number | null }[],
-  esistenti: { id: string; tubo: string | null; finitura: Finitura | null; codice_esp: string | null }[],
+  esistenti: { id: string; tubo: string | null; finitura: Finitura | null; codice_esp: string | null; fornitore_id?: string | null }[],
 ): PropostaTubo[] {
-  const collegati = new Set(esistenti.filter(e => e.codice_esp).map(e => `${e.tubo}|${e.finitura}`))
-  const senzaCodice = new Map(esistenti.filter(e => !e.codice_esp).map(e => [`${e.tubo}|${e.finitura}`, e.id]))
+  // Un profilo gia' collegato (a ESP o a un altro fornitore) non riceve proposte
+  const legato = (e: (typeof esistenti)[number]) => Boolean(e.codice_esp || e.fornitore_id)
+  const collegati = new Set(esistenti.filter(legato).map(e => `${e.tubo}|${e.finitura}`))
+  const senzaCodice = new Map(esistenti.filter(e => !legato(e)).map(e => [`${e.tubo}|${e.finitura}`, e.id]))
   const scelte = new Map<string, PropostaTubo>()
   for (const r of [...catalogo].sort((x, y) => x.codice.localeCompare(y.codice))) {
     if (/_PVC$/i.test(r.codice) || /AISI\s*3(?!04)\d\d/i.test(r.descrizione)) continue

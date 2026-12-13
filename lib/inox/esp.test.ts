@@ -97,3 +97,12 @@ describe('validaNuovoCodice', () => {
     expect(validaNuovoCodice({ ...ok, prezzo: -1 })).toMatch(/prezzo/i)
   })
 })
+
+describe('proposteTubi con altri fornitori', () => {
+  it('un profilo collegato a un altro fornitore non riceve proposte ESP', () => {
+    const catalogo = [{ codice: 'AI4TQS40,2', descrizione: 'TUBOLARE QUADRO INOX AISI 304 SATINATO 40X40X2MM. LUNGHEZZA 6000MM.', reparto: 5 }]
+    const libero = proposteTubi(catalogo, [{ id: 'r', tubo: '40x40x2', finitura: 'sat', codice_esp: null }])
+    expect(libero.length).toBe(1)
+    expect(proposteTubi(catalogo, [{ id: 'r', tubo: '40x40x2', finitura: 'sat', codice_esp: null, fornitore_id: 'came' }])).toEqual([])
+  })
+})

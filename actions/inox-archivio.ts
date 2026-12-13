@@ -177,8 +177,8 @@ export async function proponiCodiciEsp(): Esito<{ aggiunte: number }> {
       selectAll<{ codice: string; descrizione: string; reparto: number | null; um: string | null; immagine_url: string | null }>((da, a) =>
         supabase.from('catalogo_articoli').select('codice, descrizione, reparto, um, immagine_url')
           .eq('organization_id', orgId).eq('reparto', 5).ilike('descrizione', 'TUBOLARE%').order('codice').range(da, a)),
-      selectAll<{ id: string; tubo: string | null; finitura: Finitura | null; codice_esp: string | null }>((da, a) =>
-        supabase.from('inox_articoli').select('id, tubo, finitura, codice_esp').eq('organization_id', orgId).eq('tipo', 'profilo').order('id').range(da, a)),
+      selectAll<{ id: string; tubo: string | null; finitura: Finitura | null; codice_esp: string | null; fornitore_id: string | null }>((da, a) =>
+        supabase.from('inox_articoli').select('id, tubo, finitura, codice_esp, fornitore_id').eq('organization_id', orgId).eq('tipo', 'profilo').order('id').range(da, a)),
     ])
     const proposte = proposteTubi(catalogo, esistenti)
     if (!proposte.length) return { aggiunte: 0 }
@@ -192,7 +192,7 @@ export async function proponiCodiciEsp(): Esito<{ aggiunte: number }> {
     // Tubi gia' in archivio senza codice (es. dal listino di prima): si aggiorna la riga; il costo a mano resta fino alla conferma
     for (const p of proposte.filter(x => x.id)) {
       const { error } = await supabase.from('inox_articoli').update({ ...datiEsp(p), updated_at: new Date().toISOString() })
-        .eq('organization_id', orgId).eq('id', p.id!).is('codice_esp', null)
+        .eq('organization_id', orgId).eq('id', p.id!).is('codice_esp', null).is('fornitore_id', null)
       controlla(error)
     }
     const nuove = proposte.filter(x => !x.id).map((p, i) => ({
@@ -231,21 +231,9 @@ export async function confermaCodiceInox(id: string, conferma: boolean): Esito<{
   }
 }
 
-export async function cercaCatalogoEspInox(testo: string, pagina: number): Esito<{ righe: RigaCatalogoEsp[]; totale: number }> {
-  await requireAccesso('rilievo')
-  try {
-    const filtro = filtroRicercaEsp(testo)
-    if (!filtro) return { righe: [], totale: 0 }
-    const supabase = await createClient()
-    const [inizio, fine] = intervalloPagina(pagina)
-    const { data, error, count } = await supabase.from('catalogo_articoli').select('codice, descrizione, um, reparto, immagine_url', { count: 'exact' })
-      .eq('organization_id', await getOrgId()).or(filtro).order('codice').range(inizio, fine)
-    controlla(error)
-    return { righe: (data ?? []) as RigaCatalogoEsp[], totale: count ?? 0 }
-  } catch (e) {
-    return { errore: messaggio(e, 'Ricerca non riuscita') }
-  }
-}
+
+/** Il nome di un vetro e' la sua chiave nei progetti: collegandolo resta quello che c'era */
+const nomeDopo = (prima: ArticoloInox, c: RigaCatalogoEsp) => (prima.tipo === 'vetro' && prima.descrizione.trim() ? prima.descrizione : c.descrizione)
 
 /** Collega un codice scelto a mano dal catalogo: confermato subito, prezzo da rileggere (il costo a mano lascia il posto a ESP) */
 export async function collegaCodiceInox(id: string, codice: string): Esito<{ articolo: ArticoloInox }> {
@@ -263,7 +251,7 @@ export async function collegaCodiceInox(id: string, codice: string): Esito<{ art
     if (c.fornitore_principale_id && c.fornitore_principale_id !== edilsider) {
       // Altro fornitore: solo il collegamento, il prezzo resta nel Magazzino
       const { error } = await supabase.from('inox_articoli').update({
-        codice: c.codice, fornitore_id: c.fornitore_principale_id, descrizione: c.descrizione, costo_manuale: null,
+        codice: c.codice, fornitore_id: c.fornitore_principale_id, descrizione: nomeDopo(prima, c), costo_manuale: null,
         immagine_url: c.foto_url ?? c.immagine_url, codice_esp: null, reparto_esp: null, stato_codice: null, um_esp: null,
         lunghezza_barra_mm: c.lunghezza_default ?? leggiTubolare(c.descrizione)?.lunghezzaMm ?? null,
         prezzo_esp: null, prezzo_at: null, prezzo_errore: false, updated_at: new Date().toISOString(),
@@ -272,7 +260,7 @@ export async function collegaCodiceInox(id: string, codice: string): Esito<{ art
       return { articolo: await leggiArticolo(supabase, orgId, id) }
     }
     const { error } = await supabase.from('inox_articoli').update({
-      codice: c.codice, codice_esp: c.codice, fornitore_id: null, reparto_esp: c.reparto, stato_codice: 'confermato', descrizione: c.descrizione, costo_manuale: null,
+      codice: c.codice, codice_esp: c.codice, fornitore_id: null, reparto_esp: c.reparto, stato_codice: 'confermato', descrizione: nomeDopo(prima, c), costo_manuale: null,
       immagine_url: c.immagine_url, um_esp: c.um, lunghezza_barra_mm: leggiTubolare(c.descrizione)?.lunghezzaMm ?? null,
       prezzo_esp: null, prezzo_at: null, prezzo_errore: false, updated_at: new Date().toISOString(),
     }).eq('organization_id', orgId).eq('id', id)
