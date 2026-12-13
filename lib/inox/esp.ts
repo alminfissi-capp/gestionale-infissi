@@ -52,10 +52,12 @@ export interface PropostaTubo { id: string | null; tubo: string; finitura: Finit
  */
 export function proposteTubi(
   catalogo: { codice: string; descrizione: string; reparto: number | null }[],
-  esistenti: { id: string; tubo: string | null; finitura: Finitura | null; codice_esp: string | null }[],
+  esistenti: { id: string; tubo: string | null; finitura: Finitura | null; codice_esp: string | null; fornitore_id?: string | null }[],
 ): PropostaTubo[] {
-  const collegati = new Set(esistenti.filter(e => e.codice_esp).map(e => `${e.tubo}|${e.finitura}`))
-  const senzaCodice = new Map(esistenti.filter(e => !e.codice_esp).map(e => [`${e.tubo}|${e.finitura}`, e.id]))
+  // Un profilo gia' collegato (a ESP o a un altro fornitore) non riceve proposte
+  const legato = (e: (typeof esistenti)[number]) => Boolean(e.codice_esp || e.fornitore_id)
+  const collegati = new Set(esistenti.filter(legato).map(e => `${e.tubo}|${e.finitura}`))
+  const senzaCodice = new Map(esistenti.filter(e => !legato(e)).map(e => [`${e.tubo}|${e.finitura}`, e.id]))
   const scelte = new Map<string, PropostaTubo>()
   for (const r of [...catalogo].sort((x, y) => x.codice.localeCompare(y.codice))) {
     if (/_PVC$/i.test(r.codice) || /AISI\s*3(?!04)\d\d/i.test(r.descrizione)) continue
@@ -75,6 +77,20 @@ export function filtroRicercaEsp(testo: string): string | null {
   const t = testo.replace(/["\%*()]/g, ' ').trim().split(/\s+/).filter(Boolean).join('%')
   if (!t) return null
   return ['codice', 'descrizione'].map(c => `${c}.ilike."%${t}%"`).join(',')
+}
+
+/** Unita' di un codice nuovo di un altro fornitore (BR/ML vanno bene anche per i profili) */
+export const UNITA_NUOVO_CODICE = ['PZ', 'BR', 'ML', 'MQ'] as const
+export type UnitaNuovoCodice = (typeof UNITA_NUOVO_CODICE)[number]
+
+/** Messaggio d'errore del modulo «Nuovo codice», null se va bene */
+export function validaNuovoCodice(a: { codice: string; descrizione: string; um: string; lunghezzaBarraMm: number | null; prezzo: number | null }): string | null {
+  if (!a.codice.trim()) return 'Scrivi il codice'
+  if (!a.descrizione.trim()) return 'Scrivi la descrizione'
+  if (!(UNITA_NUOVO_CODICE as readonly string[]).includes(a.um)) return "Scegli l'unità"
+  if (a.um === 'BR' && !(a.lunghezzaBarraMm !== null && Number.isFinite(a.lunghezzaBarraMm) && a.lunghezzaBarraMm > 0)) return 'Scrivi la lunghezza della barra'
+  if (a.prezzo !== null && !(Number.isFinite(a.prezzo) && a.prezzo >= 0)) return 'Prezzo non valido'
+  return null
 }
 
 /** Validita' della cache prezzi del servizio ESP (PREZZO_TTL_MS in actions/magazzino.ts) */

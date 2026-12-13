@@ -11,12 +11,33 @@ export interface ImpostazioniInox {
   cut: ListinoInox['cut']
 }
 
-/** Costo usato nei prezzi: manuale se c'e'; altrimenti il prezzo ESP solo con codice confermato; altrimenti nessuno */
+/** Costo usato nei prezzi: manuale se c'e'; altro fornitore = prezzo del Magazzino; altrimenti il prezzo ESP solo con codice confermato */
 export function costoArticolo(a: ArticoloInox): number | null {
   if (a.costo_manuale !== null && Number.isFinite(a.costo_manuale)) return a.costo_manuale
+  if (a.fornitore_id) {
+    if (a.fuori_catalogo || a.prezzo_catalogo === null || !Number.isFinite(a.prezzo_catalogo)) return null
+    return a.tipo === 'profilo' ? costoAlMetro(a.prezzo_catalogo, a.um_catalogo, a.lunghezza_barra_mm) : a.prezzo_catalogo
+  }
   if (a.stato_codice !== 'confermato' || a.prezzo_esp === null) return null
   if (a.tipo === 'profilo') return costoAlMetro(a.prezzo_esp, a.um_esp, a.lunghezza_barra_mm)
   return a.prezzo_esp
+}
+
+/** foto_url del Magazzino e' un percorso nel bucket pubblico «magazzino» (come toMagazzinoUrl); gli URL restano */
+export function urlFotoMagazzino(percorso: string | null, baseSupabase: string | undefined): string | null {
+  if (!percorso) return null
+  if (/^https?:/i.test(percorso)) return percorso
+  return `${baseSupabase ?? ''}/storage/v1/object/public/magazzino/${percorso}`
+}
+
+/** Un vetro costa a m²: si collegano solo articoli venduti a m² */
+export function collegabileAVetro(um: string | null): boolean {
+  return /^m(q|2|²)$/i.test((um ?? '').trim())
+}
+
+/** Il fornitore Edilsider (prezzi dal lettore ESP), riconosciuto dal nome */
+export function idEdilsider(fornitori: { id: string; nome: string }[]): string | null {
+  return fornitori.find(f => /edilsider/i.test(f.nome))?.id ?? null
 }
 
 const inOrdine = (a: ArticoloInox[]) => [...a].sort((x, y) => x.ordine - y.ordine)
@@ -50,6 +71,7 @@ const vuoto = (tipo: ArticoloInox['tipo'], ordine: number): Omit<ArticoloInox, '
   tipo, codice: null, codice_esp: null, reparto_esp: null, stato_codice: null, tubo: null, finitura: null, descrizione: '',
   immagine_url: null, um_esp: null, lunghezza_barra_mm: null, prezzo_esp: null, prezzo_at: null, prezzo_errore: false,
   costo_manuale: null, spessore: null, q: null, m: null, ordine,
+  fornitore_id: null, fornitore_nome: null, prezzo_catalogo: null, um_catalogo: null, fuori_catalogo: false,
 })
 
 /** Prima apertura: l'archivio nasce dal listino scritto a mano (nessun codice diventa un collegamento ESP) */

@@ -46,6 +46,14 @@ export interface ArticoloInox {
   q: number | null
   m: ModoAccessorio | null
   ordine: number
+  /** Articolo del Magazzino di un altro fornitore (codice = catalogo_articoli.codice); null per ESP e righe a mano */
+  fornitore_id: string | null
+  /** Calcolati alla lettura dal catalogo del Magazzino, non colonne */
+  fornitore_nome: string | null
+  prezzo_catalogo: number | null
+  um_catalogo: string | null
+  /** Il codice collegato non c'e' piu' nel Magazzino */
+  fuori_catalogo: boolean
 }
 
 /** Minuti di manodopera per fase, scritti a mano (stesse fasi dei rilievi FP) */
