@@ -1,0 +1,19 @@
+{
+  "name": "winstudio-lettore-esp",
+  "private": true,
+  "type": "module",
+  "description": "Lettore prezzi Edilsider (ESP) per WinStudio: gira sui PC dell'ufficio",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "playwright-core": "^1.66.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.5",
+    "typescript": "^5.9.3"
+  }
+}
