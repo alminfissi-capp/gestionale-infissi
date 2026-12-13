@@ -27,15 +27,16 @@ $token = -join ($byte | ForEach-Object { $_.ToString('x2') })
 $sha = [System.Security.Cryptography.SHA256]::Create().ComputeHash([System.Text.Encoding]::UTF8.GetBytes($token))
 $hash = -join ($sha | ForEach-Object { $_.ToString('x2') })
 
+# Con l'identita' predefinita di PowerShell (simile a un browser) Supabase rifiuta la chiave segreta
 $h = @{ apikey = $servizio; Authorization = "Bearer $servizio"; 'Content-Type' = 'application/json'; Prefer = 'return=representation' }
 $nomeUrl = [uri]::EscapeDataString($Nome)
-$esistente = Invoke-RestMethod "$url/rest/v1/esp_lettori?organization_id=eq.$org&nome=eq.$nomeUrl&select=id" -Headers $h
+$esistente = Invoke-RestMethod "$url/rest/v1/esp_lettori?organization_id=eq.$org&nome=eq.$nomeUrl&select=id" -Headers $h -UserAgent 'winstudio-prepara-cartella'
 $corpo = @{ organization_id = $org; nome = $Nome; priorita = $Priorita; token_hash = $hash } | ConvertTo-Json
 if ($esistente.Count -gt 0) {
-  Invoke-RestMethod "$url/rest/v1/esp_lettori?id=eq.$($esistente[0].id)" -Method Patch -Headers $h -Body ([System.Text.Encoding]::UTF8.GetBytes($corpo)) | Out-Null
+  Invoke-RestMethod "$url/rest/v1/esp_lettori?id=eq.$($esistente[0].id)" -Method Patch -Headers $h -UserAgent 'winstudio-prepara-cartella' -Body ([System.Text.Encoding]::UTF8.GetBytes($corpo)) | Out-Null
   Write-Output "PC '$Nome' gia' registrato: token sostituito"
 } else {
-  Invoke-RestMethod "$url/rest/v1/esp_lettori" -Method Post -Headers $h -Body ([System.Text.Encoding]::UTF8.GetBytes($corpo)) | Out-Null
+  Invoke-RestMethod "$url/rest/v1/esp_lettori" -Method Post -Headers $h -UserAgent 'winstudio-prepara-cartella' -Body ([System.Text.Encoding]::UTF8.GetBytes($corpo)) | Out-Null
   Write-Output "PC '$Nome' registrato"
 }
 

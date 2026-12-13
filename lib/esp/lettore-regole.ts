@@ -100,3 +100,12 @@ export function statoLettore(segnale: string | null, ora: number): { acceso: boo
   if (ore < 48) return { acceso: false, testo: `spento da ${ore} h` }
   return { acceso: false, testo: `spento da ${Math.floor(ore / 24)} giorni` }
 }
+
+/**
+ * Pagina di login di Edilsider: con password sbagliata o sessione scaduta il CRM porta a
+ * /esp/default.asp?azione=showlogin, che contiene /esp/ (il vecchio scraper la scambiava per "dentro").
+ */
+export function paginaDiLogin(url: string): boolean {
+  const u = new URL(url)
+  return /azione=showlogin/i.test(u.search) || u.pathname === '/' || !u.pathname.startsWith('/esp/')
+}

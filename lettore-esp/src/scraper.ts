@@ -3,7 +3,7 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import pw from 'playwright-core'
 import type { Browser, BrowserContext, Locator, Page } from 'playwright-core'
-import { codicePerCRM, parseNumero, type RisultatoEsp } from '../../lib/esp/lettore-regole.ts'
+import { codicePerCRM, paginaDiLogin, parseNumero, type RisultatoEsp } from '../../lib/esp/lettore-regole.ts'
 
 const BASE_URL = 'https://crm.edilsiderspa.it'
 const BASE_IMG = BASE_URL + '/esp/'
@@ -73,7 +73,10 @@ export function creaScraper(o: OpzioniScraper) {
     try {
       await Promise.all([page.waitForNavigation({ timeout: 25000 }), page.selectOption('#tipoUtente', '1')])
     } catch { /* come lo scraper: la navigazione puo' non arrivare */ }
-    if (!(await navigaAlPreventivo(page, nOrdine === '0' ? null : nOrdine))) {
+    await navigaAlPreventivo(page, nOrdine === '0' ? null : nOrdine)
+    // Dentro davvero solo se si vede il campo di ricerca del preventivo (non basta un indirizzo sotto /esp/)
+    if (paginaDiLogin(page.url()) || (await page.locator('#thSearchArticolo').count()) === 0) {
+      await chiudi()
       throw new Error('Login Edilsider non riuscito: controlla utente e password (reinstalla per cambiarli)')
     }
     pronto = true
@@ -102,7 +105,7 @@ export function creaScraper(o: OpzioniScraper) {
         `&reparto=${reparto}&gruppo=0&sottogruppo=0&ricerca=${encodeURIComponent(query)}` +
         `&solocod=1&utente=${CLIENTE_ID}&cliente=${CLIENTE_ID}&solo_disponibili=0&inizio=0&fine=50`
       await pg.goto(url, { waitUntil: 'domcontentloaded', timeout: 40000 })
-      if (!pg.url().includes('/esp/') && !riprovato) {
+      if (paginaDiLogin(pg.url()) && !riprovato) {
         o.log('[SESSION] Sessione scaduta, ri-login...')
         pronto = false
         return cercaRiga(await pagina(), query, reparto, true)
@@ -121,7 +124,7 @@ export function creaScraper(o: OpzioniScraper) {
     // Strategia B: ricerca dal modulo nel preventivo gia' aperto
     await pg.goto(`${BASE_URL}/esp/ordine.asp?tipo_ord_prev=3&nOrdine=${nOrdine}`)
     await pg.waitForTimeout(1000)
-    if (!pg.url().includes('/esp/ordine.asp') && !riprovato) {
+    if ((paginaDiLogin(pg.url()) || !pg.url().includes('/esp/ordine.asp')) && !riprovato) {
       o.log('[SESSION] Sessione scaduta, ri-login...')
       pronto = false
       return cercaRiga(await pagina(), query, reparto, true)

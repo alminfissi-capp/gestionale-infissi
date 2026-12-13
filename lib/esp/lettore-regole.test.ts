@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { attendiEsito, codicePerCRM, lettoreAcceso, parseNumero, rigaPrezzoDaEsp, statoLettore } from '@/lib/esp/lettore-regole'
+import { attendiEsito, codicePerCRM, lettoreAcceso, parseNumero, rigaPrezzoDaEsp, statoLettore, paginaDiLogin } from '@/lib/esp/lettore-regole'
 
 describe('codicePerCRM', () => {
   it('toglie i suffissi FP PRO', () => {
@@ -84,5 +84,13 @@ describe('statoLettore', () => {
     expect(statoLettore('2026-12-13T09:00:00Z', ora)).toEqual({ acceso: false, testo: 'spento da 3 h' })
     expect(statoLettore('2026-12-10T12:00:00Z', ora)).toEqual({ acceso: false, testo: 'spento da 3 giorni' })
     expect(statoLettore(null, ora)).toEqual({ acceso: false, testo: 'mai partito' })
+  })
+})
+
+describe('paginaDiLogin', () => {
+  it('login sbagliato o sessione scaduta: pagina di login anche sotto /esp/', () => {
+    expect(paginaDiLogin('https://crm.edilsiderspa.it/esp/default.asp?azione=showlogin')).toBe(true)
+    expect(paginaDiLogin('https://crm.edilsiderspa.it/')).toBe(true)
+    expect(paginaDiLogin('https://crm.edilsiderspa.it/esp/ordine.asp?tipo_ord_prev=3&nOrdine=1030666')).toBe(false)
   })
 })
