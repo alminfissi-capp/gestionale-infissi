@@ -33,10 +33,10 @@ export default function SceltaVetri({ v, listino }: { v: Vetrina; listino: Listi
         return (
           <div key={kind} className="space-y-3 rounded-xl border bg-white p-4">
             <h2 className="font-semibold">{kind === 'A' ? 'Vetro delle ante' : 'Vetro dei fissi'}</h2>
-            <div className="grid grid-cols-2 gap-2">
-              <label className="grid gap-1 text-sm text-muted-foreground">
+            <div className="grid grid-cols-[minmax(0,1fr)_6.5rem] gap-2">
+              <label className="grid min-w-0 gap-1 text-sm text-muted-foreground">
                 Tipo
-                <select className="h-11 rounded-md border bg-background px-2 text-base text-foreground"
+                <select className="h-11 w-full min-w-0 truncate rounded-md border bg-background px-2 text-base text-foreground"
                   value={tipi.includes(G.type) ? G.type : 'Altro'} onChange={e => sceltaVetro(kind, e.target.value)}>
                   {tipi.map(nome => <option key={nome} value={nome}>{nome}</option>)}
                 </select>
