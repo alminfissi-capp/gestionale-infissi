@@ -12,26 +12,28 @@ function Passo($testo) { Write-Host "  $testo" -ForegroundColor Cyan }
 function ChiediCredenziali {
   $f = New-Object System.Windows.Forms.Form
   $f.Text = 'Lettore prezzi ESP - accesso Edilsider'
-  $f.Size = New-Object System.Drawing.Size(420, 250)
+  $f.Size = New-Object System.Drawing.Size(420, 285)
   $f.StartPosition = 'CenterScreen'
   $f.TopMost = $true
   $f.FormBorderStyle = 'FixedDialog'
   $f.MaximizeBox = $false
   $f.MinimizeBox = $false
   $l = New-Object System.Windows.Forms.Label
-  $l.Text = 'Utente e password del sito Edilsider (crm.edilsiderspa.it).' + [Environment]::NewLine + 'Restano solo su questo PC.'
+  $l.Text = 'Utente, password e PIN del sito Edilsider (crm.edilsiderspa.it).' + [Environment]::NewLine + 'Restano solo su questo PC.'
   $l.Location = New-Object System.Drawing.Point(15, 12); $l.Size = New-Object System.Drawing.Size(380, 36)
   $lu = New-Object System.Windows.Forms.Label; $lu.Text = 'Utente'; $lu.Location = New-Object System.Drawing.Point(15, 60); $lu.Size = New-Object System.Drawing.Size(80, 20)
   $tu = New-Object System.Windows.Forms.TextBox; $tu.Location = New-Object System.Drawing.Point(100, 58); $tu.Size = New-Object System.Drawing.Size(280, 22)
   $lp = New-Object System.Windows.Forms.Label; $lp.Text = 'Password'; $lp.Location = New-Object System.Drawing.Point(15, 95); $lp.Size = New-Object System.Drawing.Size(80, 20)
   $tp = New-Object System.Windows.Forms.TextBox; $tp.Location = New-Object System.Drawing.Point(100, 93); $tp.Size = New-Object System.Drawing.Size(280, 22); $tp.UseSystemPasswordChar = $true
-  $ok = New-Object System.Windows.Forms.Button; $ok.Text = 'Installa'; $ok.Location = New-Object System.Drawing.Point(200, 140); $ok.Size = New-Object System.Drawing.Size(85, 30); $ok.DialogResult = 'OK'
-  $no = New-Object System.Windows.Forms.Button; $no.Text = 'Annulla'; $no.Location = New-Object System.Drawing.Point(295, 140); $no.Size = New-Object System.Drawing.Size(85, 30); $no.DialogResult = 'Cancel'
-  $f.Controls.AddRange(@($l, $lu, $tu, $lp, $tp, $ok, $no))
+  $lpin = New-Object System.Windows.Forms.Label; $lpin.Text = 'PIN'; $lpin.Location = New-Object System.Drawing.Point(15, 130); $lpin.Size = New-Object System.Drawing.Size(80, 20)
+  $tpin = New-Object System.Windows.Forms.TextBox; $tpin.Location = New-Object System.Drawing.Point(100, 128); $tpin.Size = New-Object System.Drawing.Size(280, 22); $tpin.Text = 'CLIENTE'
+  $ok = New-Object System.Windows.Forms.Button; $ok.Text = 'Installa'; $ok.Location = New-Object System.Drawing.Point(200, 175); $ok.Size = New-Object System.Drawing.Size(85, 30); $ok.DialogResult = 'OK'
+  $no = New-Object System.Windows.Forms.Button; $no.Text = 'Annulla'; $no.Location = New-Object System.Drawing.Point(295, 175); $no.Size = New-Object System.Drawing.Size(85, 30); $no.DialogResult = 'Cancel'
+  $f.Controls.AddRange(@($l, $lu, $tu, $lp, $tp, $lpin, $tpin, $ok, $no))
   $f.AcceptButton = $ok; $f.CancelButton = $no
   $f.Add_Shown({ $f.Activate(); $tu.Focus() })
   $esito = $f.ShowDialog()
-  $r = if ($esito -eq 'OK' -and $tu.Text.Trim() -and $tp.Text) { @{ utente = $tu.Text.Trim(); password = $tp.Text } } else { $null }
+  $r = if ($esito -eq 'OK' -and $tu.Text.Trim() -and $tp.Text) { @{ utente = $tu.Text.Trim(); password = $tp.Text; pin = $tpin.Text.Trim() } } else { $null }
   $f.Dispose()
   return $r
 }
@@ -74,7 +76,7 @@ try {
   if ($LASTEXITCODE -ne 0) { throw "Permessi dei file in $dest non impostati (icacls $LASTEXITCODE)" }
 
   # 4. Utente e password Edilsider: restano solo su questo PC
-  Passo 'Scrivi utente e password di Edilsider nella finestra che si e'' aperta...'
+  Passo 'Scrivi utente, password e PIN di Edilsider nella finestra che si e'' aperta...'
   $cred = ChiediCredenziali
   if (-not $cred) { throw 'Installazione annullata: servono utente e password di Edilsider.' }
   # Virgolette per il file .env di Node: tra doppie virgolette \n diventerebbe un a capo, quindi per ultime
@@ -86,8 +88,9 @@ try {
   }
   $utente = $cred.utente
   $password = $cred.password
+  $pin = $cred.pin
   # UTF-8 senza BOM: con ascii le lettere accentate diventano "?", con il BOM Node legge male la prima riga
-  $righe = [string[]]@("CRM_USER=$(Valore $utente)", "CRM_PASSWORD=$(Valore $password)")
+  $righe = [string[]]@("CRM_USER=$(Valore $utente)", "CRM_PASSWORD=$(Valore $password)", "CRM_PIN=$(Valore $pin)")
   [System.IO.File]::WriteAllLines("$dest\.env", $righe, (New-Object System.Text.UTF8Encoding $false))
 
   Passo 'Provo il login a Edilsider (qualche secondo)...'

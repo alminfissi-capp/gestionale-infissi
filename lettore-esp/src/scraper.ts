@@ -14,6 +14,7 @@ const REPARTI_CON_SOLOCOD = new Set([3])
 export interface OpzioniScraper {
   utente: string
   password: string
+  pin: string
   fileStato: string
   log: (m: string) => void
   /** Solo per le prove: browser diverso da Edge */
@@ -86,9 +87,21 @@ export function creaScraper(o: OpzioniScraper) {
     await page.waitForSelector('#userid', { state: 'visible', timeout: 30000 })
     await page.fill('#userid', o.utente)
     await page.fill('#password', o.password)
+    if (o.pin && (await page.locator('#pin').count()) > 0) await page.fill('#pin', o.pin)
     try {
       await Promise.all([page.waitForNavigation({ timeout: 25000 }), page.selectOption('#tipoUtente', '1')])
     } catch { /* come lo scraper: la navigazione puo' non arrivare */ }
+    // La scelta di «Cliente» non sempre invia il modulo: se si e' ancora al login lo si invia come il pulsante
+    if ((await page.locator('#loginInput').count()) > 0 && (await page.locator('#userid').count()) > 0 && paginaDiLogin(page.url())) {
+      await page.fill('#userid', o.utente)
+      await page.fill('#password', o.password)
+      if (o.pin && (await page.locator('#pin').count()) > 0) await page.fill('#pin', o.pin)
+      await page.evaluate(() => { (document.getElementById('tipoUtente') as HTMLSelectElement).value = '1' })
+      await Promise.all([
+        page.waitForNavigation({ timeout: 25000 }).catch(() => {}),
+        page.evaluate(() => (document.getElementById('loginInput') as HTMLFormElement).submit()),
+      ])
+    }
     await navigaAlPreventivo(page, nOrdine === '0' ? null : nOrdine)
     // Dentro davvero solo se si vede il campo di ricerca del preventivo (non basta un indirizzo sotto /esp/)
     if (paginaDiLogin(page.url()) || (await page.locator('#thSearchArticolo').count()) === 0) {

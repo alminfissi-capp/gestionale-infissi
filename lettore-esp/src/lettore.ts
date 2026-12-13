@@ -23,7 +23,7 @@ async function main(): Promise<void> {
   impostaLog(join(base, 'log'))
   const cfg = leggiConfig(base)
   log(`Lettore ESP ${VERSIONE} avviato: ${cfg.nome}, ${cfg.priorita === 1 ? 'principale' : 'riserva'}`)
-  const scraper = creaScraper({ utente: cfg.crmUser, password: cfg.crmPassword, fileStato: join(base, 'stato.json'), log })
+  const scraper = creaScraper({ utente: cfg.crmUser, password: cfg.crmPassword, pin: cfg.crmPin, fileStato: join(base, 'stato.json'), log })
 
   let tokenSegnalato = false
   const segnala = async () => {

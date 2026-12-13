@@ -7,7 +7,7 @@ import { creaScraper } from './scraper.ts'
 
 const base = fileURLToPath(new URL('../../', import.meta.url))
 const cfg = leggiConfig(base)
-const s = creaScraper({ utente: cfg.crmUser, password: cfg.crmPassword, fileStato: join(base, 'stato.json'), log: () => {} })
+const s = creaScraper({ utente: cfg.crmUser, password: cfg.crmPassword, pin: cfg.crmPin, fileStato: join(base, 'stato.json'), log: () => {} })
 try {
   await s.prepara()
   console.log('LOGIN_OK')
