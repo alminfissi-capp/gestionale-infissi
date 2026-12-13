@@ -1,5 +1,6 @@
 // Lettura dell'archivio inox dal database (server). Usato da actions/inox.ts e actions/inox-archivio.ts.
 import type { createClient } from '@/lib/supabase/server'
+import { getMyPermissions } from '@/lib/permessi'
 import { selectAll } from '@/lib/supabase/paginate'
 import { listinoIniziale } from '@/lib/inox/listino'
 import { articoliDaListino, impostazioniDaListino, type ImpostazioniInox } from '@/lib/inox/archivio'
@@ -36,24 +37,33 @@ export function completaListino(dati: Partial<ListinoInox> | null | undefined): 
 
 /**
  * Archivio e impostazioni dell'organizzazione. La prima volta (dati.archivio assente) l'archivio nasce dal
- * listino scritto a mano e si segna, cosi' svuotarlo non lo fa rinascere.
+ * listino scritto a mano e si segna, cosi' svuotarlo non lo fa rinascere. Il segno si prende PRIMA di creare
+ * le righe e in modo atomico (due aperture insieme: una sola crea); chi ha sola lettura vede la bozza senza scrivere.
  */
-export async function caricaArchivio(supabase: Client, orgId: string): Promise<{ articoli: ArticoloInox[]; impostazioni: ImpostazioniInox }> {
+export async function caricaArchivio(supabase: Client, orgId: string, scrive: boolean): Promise<{ articoli: ArticoloInox[]; impostazioni: ImpostazioniInox }> {
   const { data: riga, error } = await supabase.from('inox_listino').select('dati').eq('organization_id', orgId).maybeSingle()
   if (error) throw new Error(error.message)
   const dati = (riga?.dati ?? null) as (Partial<ListinoInox> & { archivio?: boolean }) | null
   const listino = completaListino(dati)
   const impostazioni = impostazioniDaListino(listino)
   if (!dati?.archivio) {
-    const nuovi = articoliDaListino(listino).map(a => ({ ...a, organization_id: orgId }))
-    if (nuovi.length) {
-      const { error: eI } = await supabase.from('inox_articoli').insert(nuovi)
-      // Due prime aperture insieme: la seconda trova i profili gia' creati (indice unico) e va avanti
-      if (eI && !/duplicate key/i.test(eI.message)) throw new Error(eI.message)
+    const bozza = articoliDaListino(listino)
+    if (!scrive) return { articoli: bozza.map((a, i) => ({ ...a, id: `bozza-${i}` })), impostazioni }
+    const ora = new Date().toISOString()
+    const presa = riga
+      ? await supabase.from('inox_listino').update({ dati: { ...listino, archivio: true }, updated_at: ora })
+          .eq('organization_id', orgId).is('dati->archivio', null).select('organization_id')
+      : await supabase.from('inox_listino').upsert({ organization_id: orgId, dati: { ...listino, archivio: true }, updated_at: ora },
+          { onConflict: 'organization_id', ignoreDuplicates: true }).select('organization_id')
+    if (presa.error) throw new Error(presa.error.message)
+    if ((presa.data ?? []).length > 0 && bozza.length) {
+      const { error: eI } = await supabase.from('inox_articoli').insert(bozza.map(a => ({ ...a, organization_id: orgId })))
+      if (eI) {
+        // Righe non create: si toglie il segno, cosi' la prossima apertura riprova
+        await supabase.from('inox_listino').update({ dati: listino, updated_at: ora }).eq('organization_id', orgId)
+        throw new Error(eI.message)
+      }
     }
-    const { error: eU } = await supabase.from('inox_listino')
-      .upsert({ organization_id: orgId, dati: { ...listino, archivio: true }, updated_at: new Date().toISOString() }, { onConflict: 'organization_id' })
-    if (eU) throw new Error(eU.message)
   }
   const righe = await selectAll<Record<string, unknown>>((da, a) =>
     supabase.from('inox_articoli').select(COLONNE_ARTICOLO).eq('organization_id', orgId).order('tipo').order('ordine').order('id').range(da, a))
@@ -67,4 +77,10 @@ export async function salvaImpostazioni(supabase: Client, orgId: string, imp: Im
   const { error } = await supabase.from('inox_listino')
     .upsert({ organization_id: orgId, dati, updated_at: new Date().toISOString() }, { onConflict: 'organization_id' })
   if (error) throw new Error(error.message)
+}
+
+/** Il primo riempimento dell'archivio lo fa solo chi puo' scrivere in Rilievi e progettazione */
+export async function puoScrivereRilievo(): Promise<boolean> {
+  const { permessi } = await getMyPermissions()
+  return permessi.rilievo === 'scrittura'
 }

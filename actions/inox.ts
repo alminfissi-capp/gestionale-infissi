@@ -10,7 +10,7 @@ import { selectAll } from '@/lib/supabase/paginate'
 import { intervalloPagina } from '@/lib/paginazione'
 import { applicaListino, nuovaVetrina } from '@/lib/inox/listino'
 import { listinoDaArchivio, overDaTenere } from '@/lib/inox/archivio'
-import { caricaArchivio, completaListino } from '@/lib/inox/archivio-db'
+import { caricaArchivio, completaListino, puoScrivereRilievo } from '@/lib/inox/archivio-db'
 import { calcolaVetrina, prezzoUnitarioRiga, profiloConPercentuali, tipologiaRiga } from '@/lib/inox/costi'
 import { normalizzaProgetto } from '@/lib/inox/normalizza'
 import { percorsiImmaginiInox, prossimoOrdine } from '@/lib/inox/campi'
@@ -35,7 +35,7 @@ export async function getListinoInox(): Esito<ListinoInox> {
   await requireAccesso('rilievo')
   try {
     const supabase = await createClient()
-    const { articoli, impostazioni } = await caricaArchivio(supabase, await getOrgId())
+    const { articoli, impostazioni } = await caricaArchivio(supabase, await getOrgId(), await puoScrivereRilievo())
     return listinoDaArchivio(impostazioni, articoli)
   } catch (e) {
     return { errore: messaggio(e, 'Listino inox non disponibile') }

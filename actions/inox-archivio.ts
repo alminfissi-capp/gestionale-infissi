@@ -10,8 +10,8 @@ import { selectAll } from '@/lib/supabase/paginate'
 import { intervalloPagina } from '@/lib/paginazione'
 import { prossimoOrdine } from '@/lib/inox/campi'
 import { filtroRicercaEsp, leggiTubolare, prezzoEspValido, proposteTubi } from '@/lib/inox/esp'
-import { COLONNE_ARTICOLO, caricaArchivio, rigaArticolo, salvaImpostazioni } from '@/lib/inox/archivio-db'
-import type { ImpostazioniInox } from '@/lib/inox/archivio'
+import { COLONNE_ARTICOLO, caricaArchivio, puoScrivereRilievo, rigaArticolo, salvaImpostazioni } from '@/lib/inox/archivio-db'
+import { collegabileAProfilo, type ImpostazioniInox } from '@/lib/inox/archivio'
 import { getPrezzoLive } from '@/actions/magazzino'
 import { InoxEngine as E, type Finitura, type ModoAccessorio } from '@/lib/inox/motore'
 import type { ArticoloInox, TipoArticoloInox } from '@/types/inox'
@@ -33,7 +33,7 @@ export async function getArchivioInox(): Esito<{ articoli: ArticoloInox[]; impos
   await requireAccesso('rilievo')
   try {
     const supabase = await createClient()
-    return await caricaArchivio(supabase, await getOrgId())
+    return await caricaArchivio(supabase, await getOrgId(), await puoScrivereRilievo())
   } catch (e) {
     return { errore: messaggio(e, 'Archivio inox non disponibile') }
   }
@@ -102,7 +102,11 @@ export async function aggiungiArticoloInox(a: {
     const id = (data as { id: string }).id
     if (a.codiceEsp) {
       const esito = await collegaCodiceInox(id, a.codiceEsp)
-      if ('errore' in esito) throw new Error(esito.errore)
+      if ('errore' in esito) {
+        // Niente riga vuota lasciata indietro
+        await supabase.from('inox_articoli').delete().eq('organization_id', orgId).eq('id', id)
+        throw new Error(esito.errore)
+      }
       return esito
     }
     return { articolo: await leggiArticolo(supabase, orgId, id) }
@@ -235,6 +239,10 @@ export async function collegaCodiceInox(id: string, codice: string): Esito<{ art
     const orgId = await getOrgId()
     const c = await rigaCatalogo(supabase, orgId, codice.trim())
     if (!c) throw new Error('Codice non trovato nel catalogo ESP')
+    const prima = await leggiArticolo(supabase, orgId, id)
+    if (prima.tipo === 'profilo' && !collegabileAProfilo(c.um)) {
+      throw new Error(`${c.codice} è venduto a ${c.um ?? 'unità sconosciuta'}: a un profilo serve un codice a barra o a metro`)
+    }
     const { error } = await supabase.from('inox_articoli').update({
       codice: c.codice, codice_esp: c.codice, reparto_esp: c.reparto, stato_codice: 'confermato', descrizione: c.descrizione, costo_manuale: null,
       immagine_url: c.immagine_url, um_esp: c.um, lunghezza_barra_mm: leggiTubolare(c.descrizione)?.lunghezzaMm ?? null,

@@ -30,9 +30,10 @@ export function listinoDaArchivio(imp: ImpostazioniInox, articoli: ArticoloInox[
     const costo = costoArticolo(a)
     if (a.tipo === 'profilo' && a.tubo && a.finitura && costo !== null) over[`${a.tubo}|${a.finitura}`] = costo
     if (a.tipo === 'accessorio') acc.push({ c: a.codice ?? a.codice_esp ?? '', d: a.descrizione, q: a.q ?? 1, m: a.m ?? 'v', p: costo ?? 0 })
+    // Un vetro senza prezzo resta tra i tipi (spessori, 0 = non si sa) ma non porta a zero il prezzo nelle vetrine
     if (a.tipo === 'vetro' && a.descrizione.trim()) {
-      vetri[a.descrizione] = costo ?? 0
-      if (a.spessore !== null && Number.isFinite(a.spessore)) spessori[a.descrizione] = a.spessore
+      if (costo !== null) vetri[a.descrizione] = costo
+      spessori[a.descrizione] = a.spessore !== null && Number.isFinite(a.spessore) ? a.spessore : 0
     }
   }
   return {
@@ -73,4 +74,9 @@ export function articoliDaListino(l: ListinoInox): Omit<ArticoloInox, 'id'>[] {
  */
 export function overDaTenere(vecchioListino: Record<string, number>, nuovoListino: Record<string, number>, progetto: Record<string, number>): Record<string, number> {
   return Object.fromEntries(Object.entries(progetto).filter(([k, v]) => vecchioListino[k] !== v && nuovoListino[k] !== v))
+}
+
+/** Un profilo si collega solo a un codice venduto a barra o a metro: con altre unita' non c'e' un €/m */
+export function collegabileAProfilo(um: string | null): boolean {
+  return costoAlMetro(1, um, null) !== null
 }

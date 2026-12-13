@@ -70,7 +70,7 @@ export default function TabellaProfili({ articoli, impostazioni, azioni }: {
     const r = await confermaCodiceInox(a.id, si)
     if ('errore' in r) { toast.error(r.errore); return }
     azioni.riga(r.articolo)
-    if (si) void azioni.aggiornaPrezzo(a.id)
+    if (si) void azioni.aggiornaPrezzo(a.id, true)
   })
 
   return (
@@ -116,7 +116,7 @@ export default function TabellaProfili({ articoli, impostazioni, azioni }: {
             </div>
             <div className="flex flex-wrap gap-1">
               {a.codice_esp && (
-                <Button variant="outline" className="h-11" disabled={azioni.inAggiornamento.has(a.id)} onClick={() => void azioni.aggiornaPrezzo(a.id)}>
+                <Button variant="outline" className="h-11" disabled={azioni.inAggiornamento.has(a.id)} onClick={() => void azioni.aggiornaPrezzo(a.id, true)}>
                   {azioni.inAggiornamento.has(a.id) ? <Loader2 className="mr-1 size-4 animate-spin" /> : <RefreshCw className="mr-1 size-4" />}Prezzo
                 </Button>
               )}
@@ -154,7 +154,7 @@ export default function TabellaProfili({ articoli, impostazioni, azioni }: {
           if ('errore' in r2) { toast.error(r2.errore); return }
           azioni.riga(r2.articolo)
           setCollega(null)
-          void azioni.aggiornaPrezzo(r2.articolo.id)
+          void azioni.aggiornaPrezzo(r2.articolo.id, true)
         }} />
     </div>
   )

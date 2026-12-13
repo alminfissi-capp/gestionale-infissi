@@ -72,7 +72,7 @@ export default function TabellaAccessori({ articoli, azioni }: { articoli: Artic
             </div>
             <div className="flex flex-wrap gap-1">
               {a.codice_esp && (
-                <Button variant="outline" className="h-11" disabled={azioni.inAggiornamento.has(a.id)} onClick={() => void azioni.aggiornaPrezzo(a.id)}>
+                <Button variant="outline" className="h-11" disabled={azioni.inAggiornamento.has(a.id)} onClick={() => void azioni.aggiornaPrezzo(a.id, true)}>
                   {azioni.inAggiornamento.has(a.id) ? <Loader2 className="mr-1 size-4 animate-spin" /> : <RefreshCw className="mr-1 size-4" />}Prezzo
                 </Button>
               )}
@@ -93,7 +93,7 @@ export default function TabellaAccessori({ articoli, azioni }: { articoli: Artic
           if ('errore' in esito) { toast.error(esito.errore); return }
           if (cerca === 'nuovo') azioni.aggiunto(esito.articolo); else azioni.riga(esito.articolo)
           setCerca(null)
-          void azioni.aggiornaPrezzo(esito.articolo.id)
+          void azioni.aggiornaPrezzo(esito.articolo.id, true)
         }} />
     </div>
   )
