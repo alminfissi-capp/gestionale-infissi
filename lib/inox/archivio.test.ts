@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { articoliDaListino, costoArticolo, collegabileAProfilo, idEdilsider, impostazioniDaListino, listinoDaArchivio, overDaTenere } from '@/lib/inox/archivio'
+import { articoliDaListino, costoArticolo, collegabileAProfilo, collegabileAVetro, idEdilsider, urlFotoMagazzino, impostazioniDaListino, listinoDaArchivio, overDaTenere } from '@/lib/inox/archivio'
 import { listinoIniziale } from '@/lib/inox/listino'
 import type { ArticoloInox } from '@/types/inox'
 
@@ -99,5 +99,20 @@ describe('idEdilsider', () => {
   it('il fornitore col nome Edilsider, altrimenti null', () => {
     expect(idEdilsider([{ id: 'a', nome: 'CAME' }, { id: 'b', nome: 'Edilsider SpA' }])).toBe('b')
     expect(idEdilsider([{ id: 'a', nome: 'CAME' }])).toBeNull()
+  })
+})
+
+describe('urlFotoMagazzino', () => {
+  it('percorso del bucket magazzino → URL pubblico; URL e vuoti restano', () => {
+    expect(urlFotoMagazzino('org/a.jpg', 'https://x.supabase.co')).toBe('https://x.supabase.co/storage/v1/object/public/magazzino/org/a.jpg')
+    expect(urlFotoMagazzino('https://esp/a.jpg', 'https://x.supabase.co')).toBe('https://esp/a.jpg')
+    expect(urlFotoMagazzino(null, 'https://x.supabase.co')).toBeNull()
+  })
+})
+
+describe('collegabileAVetro', () => {
+  it('solo articoli venduti a m²', () => {
+    expect(collegabileAVetro('MQ')).toBe(true); expect(collegabileAVetro('m2')).toBe(true)
+    expect(collegabileAVetro('PZ')).toBe(false); expect(collegabileAVetro(null)).toBe(false)
   })
 })

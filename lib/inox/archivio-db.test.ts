@@ -27,8 +27,8 @@ describe('arricchisciDaCatalogo', () => {
   const fornitori = [{ id: 'f', nome: 'CAME' }]
   it('riga di altro fornitore: prezzo, unita, foto e nome dal Magazzino', () => {
     const [a] = arricchisciDaCatalogo([r({ fornitore_id: 'f', codice: 'C1' })],
-      [{ codice: 'C1', prezzo_acquisto: '12.40', um: 'PZ', immagine_url: 'i', foto_url: 'f.jpg' }], fornitori)
-    expect(a.prezzo_catalogo).toBe(12.4); expect(a.um_catalogo).toBe('PZ'); expect(a.immagine_url).toBe('f.jpg')
+      [{ codice: 'C1', prezzo_acquisto: '12.40', um: 'PZ', immagine_url: 'i', foto_url: 'org/f.jpg' }], fornitori, 'https://x.co')
+    expect(a.prezzo_catalogo).toBe(12.4); expect(a.um_catalogo).toBe('PZ'); expect(a.immagine_url).toBe('https://x.co/storage/v1/object/public/magazzino/org/f.jpg')
     expect(a.fornitore_nome).toBe('CAME'); expect(a.fuori_catalogo).toBe(false)
   })
   it('codice sparito dal Magazzino: fuori catalogo, nessun prezzo', () => {

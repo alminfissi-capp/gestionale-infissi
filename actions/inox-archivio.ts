@@ -11,7 +11,7 @@ import { intervalloPagina } from '@/lib/paginazione'
 import { prossimoOrdine } from '@/lib/inox/campi'
 import { filtroRicercaEsp, leggiTubolare, prezzoEspValido, proposteTubi, validaNuovoCodice, type UnitaNuovoCodice } from '@/lib/inox/esp'
 import { COLONNE_ARTICOLO, caricaArchivio, conPrezziCatalogo, puoScrivereRilievo, rigaArticolo, salvaImpostazioni } from '@/lib/inox/archivio-db'
-import { collegabileAProfilo, idEdilsider, type ImpostazioniInox } from '@/lib/inox/archivio'
+import { collegabileAProfilo, collegabileAVetro, idEdilsider, urlFotoMagazzino, type ImpostazioniInox } from '@/lib/inox/archivio'
 import { getPrezzoLive } from '@/actions/magazzino'
 import { InoxEngine as E, type Finitura, type ModoAccessorio } from '@/lib/inox/motore'
 import type { ArticoloInox, TipoArticoloInox } from '@/types/inox'
@@ -36,6 +36,7 @@ const rigaCat = (r: Record<string, unknown>): RigaCatalogoEsp => ({
   ...(r as unknown as RigaCatalogoEsp),
   prezzo_acquisto: r.prezzo_acquisto === null || r.prezzo_acquisto === undefined ? null : Number(r.prezzo_acquisto),
   lunghezza_default: r.lunghezza_default === null || r.lunghezza_default === undefined ? null : Number(r.lunghezza_default),
+  foto_url: urlFotoMagazzino((r.foto_url as string | null) ?? null, process.env.NEXT_PUBLIC_SUPABASE_URL),
 })
 type Fornitore = { id: string; nome: string }
 async function leggiFornitori(supabase: Awaited<ReturnType<typeof createClient>>, orgId: string): Promise<Fornitore[]> {
@@ -246,6 +247,9 @@ export async function collegaCodiceInox(id: string, codice: string): Esito<{ art
     const prima = await leggiArticolo(supabase, orgId, id)
     if (prima.tipo === 'profilo' && !collegabileAProfilo(c.um)) {
       throw new Error(`${c.codice} è venduto a ${c.um ?? 'unità sconosciuta'}: a un profilo serve un codice a barra o a metro`)
+    }
+    if (prima.tipo === 'vetro' && !collegabileAVetro(c.um)) {
+      throw new Error(`${c.codice} è venduto a ${c.um ?? 'unità sconosciuta'}: a un vetro serve un codice venduto a m²`)
     }
     const edilsider = idEdilsider(await leggiFornitori(supabase, orgId))
     if (c.fornitore_principale_id && c.fornitore_principale_id !== edilsider) {

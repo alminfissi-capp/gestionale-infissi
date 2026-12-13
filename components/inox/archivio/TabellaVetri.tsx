@@ -83,7 +83,7 @@ export default function TabellaVetri({ articoli, impostazioni, azioni }: {
           {aggiungendo ? <Loader2 className="mr-1 size-4 animate-spin" /> : <Plus className="mr-1 size-4" />}Vetro a mano
         </Button>
       </div>
-      <CercaArticolo aperto={cerca !== null} key={cerca === null ? 'chiuso' : cerca === 'nuovo' ? 'nuovo' : cerca.id}
+      <CercaArticolo aperto={cerca !== null} soloMq key={cerca === null ? 'chiuso' : cerca === 'nuovo' ? 'nuovo' : cerca.id}
         titolo={cerca === 'nuovo' ? 'Aggiungi un vetro' : `Collega «${(cerca as ArticoloInox | null)?.descrizione ?? ''}» a un codice`}
         onChiudi={() => setCerca(null)}
         onScegli={async r => {

@@ -3,7 +3,7 @@ import type { createClient } from '@/lib/supabase/server'
 import { getMyPermissions } from '@/lib/permessi'
 import { selectAll } from '@/lib/supabase/paginate'
 import { listinoIniziale } from '@/lib/inox/listino'
-import { articoliDaListino, impostazioniDaListino, type ImpostazioniInox } from '@/lib/inox/archivio'
+import { articoliDaListino, impostazioniDaListino, urlFotoMagazzino, type ImpostazioniInox } from '@/lib/inox/archivio'
 import type { ArticoloInox, ListinoInox } from '@/types/inox'
 
 type Client = Awaited<ReturnType<typeof createClient>>
@@ -26,7 +26,7 @@ export function rigaArticolo(r: Record<string, unknown>): ArticoloInox {
 export interface RigaPrezzoCatalogo { codice: string; prezzo_acquisto: unknown; um: string | null; immagine_url: string | null; foto_url: string | null }
 
 /** Righe di altri fornitori: prezzo, unita' e foto dal catalogo del Magazzino (unica fonte del prezzo) */
-export function arricchisciDaCatalogo(articoli: ArticoloInox[], catalogo: RigaPrezzoCatalogo[], fornitori: { id: string; nome: string }[]): ArticoloInox[] {
+export function arricchisciDaCatalogo(articoli: ArticoloInox[], catalogo: RigaPrezzoCatalogo[], fornitori: { id: string; nome: string }[], baseSupabase?: string): ArticoloInox[] {
   const perCodice = new Map(catalogo.map(c => [c.codice, c]))
   const nomi = new Map(fornitori.map(f => [f.id, f.nome]))
   return articoli.map(a => {
@@ -35,7 +35,7 @@ export function arricchisciDaCatalogo(articoli: ArticoloInox[], catalogo: RigaPr
     if (!c) return { ...a, fornitore_nome: nomi.get(a.fornitore_id) ?? null, prezzo_catalogo: null, um_catalogo: null, fuori_catalogo: true }
     return {
       ...a, fornitore_nome: nomi.get(a.fornitore_id) ?? null, prezzo_catalogo: numero(c.prezzo_acquisto), um_catalogo: c.um,
-      immagine_url: c.foto_url ?? c.immagine_url ?? a.immagine_url, fuori_catalogo: false,
+      immagine_url: urlFotoMagazzino(c.foto_url, baseSupabase) ?? c.immagine_url ?? a.immagine_url, fuori_catalogo: false,
     }
   })
 }
@@ -53,7 +53,7 @@ export async function conPrezziCatalogo(supabase: Client, orgId: string, articol
   }
   const { data: fornitori, error } = await supabase.from('fornitori').select('id, nome').eq('organization_id', orgId)
   if (error) throw new Error(error.message)
-  return arricchisciDaCatalogo(articoli, catalogo, (fornitori ?? []) as { id: string; nome: string }[])
+  return arricchisciDaCatalogo(articoli, catalogo, (fornitori ?? []) as { id: string; nome: string }[], process.env.NEXT_PUBLIC_SUPABASE_URL)
 }
 
 /** Listino completo: le chiavi mancanti (listino salvato prima di una novita') prendono i valori iniziali */

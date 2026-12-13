@@ -23,6 +23,18 @@ export function costoArticolo(a: ArticoloInox): number | null {
   return a.prezzo_esp
 }
 
+/** foto_url del Magazzino e' un percorso nel bucket pubblico «magazzino» (come toMagazzinoUrl); gli URL restano */
+export function urlFotoMagazzino(percorso: string | null, baseSupabase: string | undefined): string | null {
+  if (!percorso) return null
+  if (/^https?:/i.test(percorso)) return percorso
+  return `${baseSupabase ?? ''}/storage/v1/object/public/magazzino/${percorso}`
+}
+
+/** Un vetro costa a m²: si collegano solo articoli venduti a m² */
+export function collegabileAVetro(um: string | null): boolean {
+  return /^m(q|2|²)$/i.test((um ?? '').trim())
+}
+
 /** Il fornitore Edilsider (prezzi dal lettore ESP), riconosciuto dal nome */
 export function idEdilsider(fornitori: { id: string; nome: string }[]): string | null {
   return fornitori.find(f => /edilsider/i.test(f.nome))?.id ?? null

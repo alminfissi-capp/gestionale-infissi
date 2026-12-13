@@ -17,12 +17,14 @@ import { Miniatura, euro } from './comune'
 
 const NOMI_UNITA: Record<UnitaNuovoCodice, string> = { PZ: 'al pezzo', BR: 'a barra', ML: 'al metro', MQ: 'al m²' }
 
-export default function CercaArticolo({ aperto, titolo, testoIniziale = '', soloBarraOMetro = false, onChiudi, onScegli }: {
+export default function CercaArticolo({ aperto, titolo, testoIniziale = '', soloBarraOMetro = false, soloMq = false, onChiudi, onScegli }: {
   aperto: boolean
   titolo: string
   testoIniziale?: string
   /** Profili: solo articoli a barra o a metro */
   soloBarraOMetro?: boolean
+  /** Vetri: solo articoli a m² */
+  soloMq?: boolean
   onChiudi: () => void
   onScegli: (r: RigaCatalogoEsp) => void | Promise<void>
 }) {
@@ -34,7 +36,7 @@ export default function CercaArticolo({ aperto, titolo, testoIniziale = '', solo
   const [esito, setEsito] = useState<{ righe: RigaCatalogoEsp[]; totale: number; per: string } | null>(null)
   const [scegliendo, setScegliendo] = useState<string | null>(null)
   const [nuovo, setNuovo] = useState<{ codice: string; descrizione: string; um: UnitaNuovoCodice; lunghezza: number | null; prezzo: number | null } | null>(null)
-  const unita = soloBarraOMetro ? (['BR', 'ML'] as UnitaNuovoCodice[]) : [...UNITA_NUOVO_CODICE]
+  const unita = soloMq ? (['MQ'] as UnitaNuovoCodice[]) : soloBarraOMetro ? (['BR', 'ML'] as UnitaNuovoCodice[]) : [...UNITA_NUOVO_CODICE]
   const eEdilsider = fornitore !== '' && fornitore === edilsider
   const chiave = `${fornitore}|${testo.trim()}|${pagina}`
   const serveTesto = eEdilsider && !testo.trim()
