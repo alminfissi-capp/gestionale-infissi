@@ -55,3 +55,4 @@ env.local
 ponte/node_modules/
 ponte/.env
 ponte/log/
+lettore-esp/node_modules/

@@ -4,6 +4,8 @@ import { createClient } from '@/lib/supabase/server'
 import { createServiceClient } from '@/lib/supabase/service'
 import { revalidatePath } from 'next/cache'
 import { getOrgId } from '@/lib/auth'
+import { chiediPrezzoEsp, nOrdineLettoreAttivo } from '@/lib/esp/coda'
+import { rigaPrezzoDaEsp } from '@/lib/esp/lettore-regole'
 import type { FiltriCatalogo, CountReparto, CountGruppo, ArticoloCatalogo, PrezzoLive } from '@/types/catalogo-esp'
 import type {
   Fornitore, FornitoreInput,
@@ -841,38 +843,31 @@ export async function getPrezziCache(codici: string[]): Promise<Record<string, P
 
 const PREZZO_TTL_MS = 12 * 60 * 60 * 1000  // 12 ore — lo scraper è lento, non riscrapare troppo spesso
 
-// Numero del preventivo CRM attualmente usato dallo scraper per recuperare prezzi/articoli.
-// Lo scraper salva la sessione (cookie + nOrdine) in crm_sessions; qui leggiamo nOrdine.
+// Numero del preventivo di prova su ESP usato dal lettore prezzi acceso (PC dell'ufficio).
 export async function getScraperPreventivo(): Promise<string | null> {
   try {
-    const service = createServiceClient()
-    const { data } = await service
-      .from('crm_sessions')
-      .select('cookies, updated_at')
-      .eq('id', 'main')
-      .maybeSingle()
-    if (!data) return null
-    const stato = data.cookies as { nOrdine?: string } | null
-    return stato?.nOrdine ?? null
+    return await nOrdineLettoreAttivo()
   } catch {
     return null
   }
 }
 
-export async function warmupESPBackend(): Promise<void> {
-  const backendUrl = process.env.ESP_BACKEND_URL ?? 'http://localhost:3001'
-  const espApiKey  = process.env.ESP_API_SECRET
-  if (!espApiKey) return
-  try {
-    await fetch(`${backendUrl}/api/warmup`, {
-      method:  'POST',
-      headers: { 'Authorization': `Bearer ${espApiKey}` },
-      signal:  AbortSignal.timeout(90000),
-    })
-  } catch { /* fire and forget — gli errori non interessano */ }
+/** Esito per il browser: i messaggi degli errori lanciati dalle Server Action non arrivano in produzione. */
+export type EsitoPrezzoLive = { prezzo: PrezzoLive | null } | { problema: 'spento' | 'scaduta' }
+
+/** Per il Magazzino (browser): prezzo, oppure perche' non si e' potuto leggere. */
+export async function sincronizzaPrezzoLive(codice: string, reparto?: number | null): Promise<EsitoPrezzoLive> {
+  return prezzoLiveConEsito(codice, reparto)
 }
 
+/** Per il server (Archivio inox): lancia 'spento' / 'timeout' quando non si e' potuto leggere. */
 export async function getPrezzoLive(codice: string, reparto?: number | null): Promise<PrezzoLive | null> {
+  const r = await prezzoLiveConEsito(codice, reparto)
+  if ('problema' in r) throw new Error(r.problema === 'scaduta' ? 'timeout' : 'spento')
+  return r.prezzo
+}
+
+async function prezzoLiveConEsito(codice: string, reparto?: number | null): Promise<EsitoPrezzoLive> {
   const supabase = await createClient()
   const orgId = await getOrgId()
 
@@ -887,7 +882,7 @@ export async function getPrezzoLive(codice: string, reparto?: number | null): Pr
   if (cached) {
     const age = Date.now() - new Date(cached.fetched_at).getTime()
     if (age < PREZZO_TTL_MS) {
-      return {
+      return { prezzo: {
         codice: cached.codice,
         prezzo: cached.prezzo,
         disponibile_al: cached.disponibile_al,
@@ -896,82 +891,47 @@ export async function getPrezzoLive(codice: string, reparto?: number | null): Pr
         qty_ct: cached.qty_ct,
         fetched_at: cached.fetched_at,
         da_cache: true,
-      }
+      } }
     }
   }
 
-  // 2. Fetch live dal backend ESP
-  const backendUrl = process.env.ESP_BACKEND_URL ?? 'http://localhost:3001'
-  try {
-    const espApiKey = process.env.ESP_API_SECRET
-    const headers: Record<string, string> = { 'Content-Type': 'application/json' }
-    if (espApiKey) headers['Authorization'] = `Bearer ${espApiKey}`
+  // 2. Prezzo letto dai PC dell'ufficio (coda esp_richieste)
+  const vecchio = cached
+    ? { codice, prezzo: cached.prezzo, disponibile_al: cached.disponibile_al, disponibile_ct: cached.disponibile_ct, qty_al: cached.qty_al, qty_ct: cached.qty_ct, fetched_at: cached.fetched_at, da_cache: true }
+    : null
+  const esito = await chiediPrezzoEsp(codice, reparto)
+  // non trovato sul CRM → non restituire cache scaduta (sarebbe un falso "sincronizzato")
+  if (esito.esito === 'non_trovato') return { prezzo: null }
+  // Nessun PC acceso o risposta in ritardo: lo si dice (chi chiama tiene il prezzo di prima)
+  if (esito.esito === 'scaduta' || esito.esito === 'spento') return { problema: esito.esito }
+  if (esito.esito !== 'ok') return { prezzo: vecchio }
+  const json = esito.json
+  const { campiArticolo, ...prezzi } = rigaPrezzoDaEsp(json)
+  const priceRow = { organization_id: orgId, codice, ...prezzi }
 
-    const params = new URLSearchParams({ q: codice })
-    if (reparto != null) params.set('reparto', String(reparto))
+  // Salva prezzo in catalogo_prezzi
+  await supabase.from('catalogo_prezzi').upsert(priceRow, { onConflict: 'organization_id,codice' })
 
-    const res = await fetch(`${backendUrl}/api/item?${params}`, {
-      next: { revalidate: 0 },
-      signal: AbortSignal.timeout(90000),
-      headers,
-    })
-    // 404 = articolo non trovato sul CRM → non restituire cache scaduta (sarebbe un falso "sincronizzato")
-    if (res.status === 404) return null
-    if (!res.ok) {
-      // Errore di rete/server → fallback a cache scaduta se disponibile
-      if (cached) return { codice, prezzo: cached.prezzo, disponibile_al: cached.disponibile_al, disponibile_ct: cached.disponibile_ct, qty_al: cached.qty_al, qty_ct: cached.qty_ct, fetched_at: cached.fetched_at, da_cache: true }
-      return null
-    }
-
-    const json = await res.json()
-
-    const parsePrezzo = (v: unknown) => {
-      if (v == null) return null
-      const n = parseFloat(String(v).replace(/[€\s]/g, '').replace(',', '.'))
-      return isNaN(n) ? null : n
-    }
-
-    const priceRow = {
-      organization_id: orgId,
-      codice,
-      prezzo:         parsePrezzo(json.prezzo),
-      disponibile_al: Boolean(json.disponibile_al),
-      disponibile_ct: Boolean(json.disponibile_ct),
-      qty_al:         Number(json.qty_al ?? 0),
-      qty_ct:         Number(json.qty_ct ?? 0),
-    }
-
-    // Salva prezzo in catalogo_prezzi
-    await supabase.from('catalogo_prezzi').upsert(priceRow, { onConflict: 'organization_id,codice' })
-
-    // Aggiorna descrizione, um e immagine_url in catalogo_articoli con i dati freschi dal CRM
-    const campiDaAggiornare: Record<string, string> = {}
-    if (json.descrizione) campiDaAggiornare.descrizione = json.descrizione
-    if (json.immagine_url) campiDaAggiornare.immagine_url = json.immagine_url
-    if (json.um)           campiDaAggiornare.um           = json.um
-
-    if (Object.keys(campiDaAggiornare).length > 0) {
-      const service = createServiceClient()
-      await service
-        .from('catalogo_articoli')
-        .update({ ...campiDaAggiornare, updated_at: new Date().toISOString() })
-        .eq('organization_id', orgId)
-        .eq('codice', codice)
-    }
-
-    revalidatePath('/magazzino/catalogo')
-
-    return {
-      ...priceRow,
-      fetched_at:  new Date().toISOString(),
-      da_cache:    false,
-      descrizione: json.descrizione ?? null,
-      um:          json.um ?? null,
-    }
-  } catch (err) {
-    const isTimeout = err instanceof Error && (err.name === 'TimeoutError' || err.name === 'AbortError')
-    if (isTimeout) throw new Error('timeout')
-    if (cached) return { codice, prezzo: cached.prezzo, disponibile_al: cached.disponibile_al, disponibile_ct: cached.disponibile_ct, qty_al: cached.qty_al, qty_ct: cached.qty_ct, fetched_at: cached.fetched_at, da_cache: true }
-    return null
+  // Aggiorna descrizione, um e immagine_url in catalogo_articoli con i dati freschi dal CRM
+  // (il prezzo di acquisto lo aggiorna solo la coda a gruppi, come prima)
+  const { prezzo_acquisto: _nonQui, ...campiDaAggiornare } = campiArticolo
+  void _nonQui
+  if (Object.keys(campiDaAggiornare).length > 0) {
+    const service = createServiceClient()
+    await service
+      .from('catalogo_articoli')
+      .update({ ...campiDaAggiornare, updated_at: new Date().toISOString() })
+      .eq('organization_id', orgId)
+      .eq('codice', codice)
   }
+
+  revalidatePath('/magazzino/catalogo')
+
+  return { prezzo: {
+    ...priceRow,
+    fetched_at:  new Date().toISOString(),
+    da_cache:    false,
+    descrizione: json.descrizione ?? null,
+    um:          json.um ?? null,
+  } }
 }

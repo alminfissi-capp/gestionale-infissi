@@ -2,6 +2,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import CampoSegreto from '@/components/impostazioni/CampoSegreto'
 import CreditoOpenapi from '@/components/impostazioni/CreditoOpenapi'
 import CollegamentoStripe from '@/components/impostazioni/CollegamentoStripe'
+import LettoreEspStato from '@/components/impostazioni/LettoreEspStato'
 import type { StatoIntegrazioni } from '@/actions/integrazioni'
 
 interface Props {
@@ -46,6 +47,8 @@ export default function SezioneCollegamenti({ stato, puoModificare }: Props) {
           <CollegamentoStripe chiave={stato['stripe.chiave_segreta']} webhook={stato['stripe.id_webhook']} puoModificare={puoModificare} />
         </CardContent>
       </Card>
+
+      <LettoreEspStato />
     </>
   )
 }
