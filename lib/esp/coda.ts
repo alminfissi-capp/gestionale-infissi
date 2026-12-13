@@ -2,7 +2,7 @@
 // Solo server (client di servizio, filtrato per organizzazione). Spec: 2026-12-13-lettore-esp-pc-design.md
 import { getOrgId } from '@/lib/auth'
 import { createServiceClient } from '@/lib/supabase/service'
-import { attendiEsito, lettoreAcceso, LETTORE_SPENTO_DOPO_MS, type EsitoEsp } from '@/lib/esp/lettore-regole'
+import { attendiEsito, lettoreAcceso, LETTORE_SPENTO_DOPO_MS, statoLettore, type EsitoEsp } from '@/lib/esp/lettore-regole'
 
 export interface LettoreEsp {
   nome: string
@@ -18,6 +18,12 @@ export async function getLettoriEsp(): Promise<LettoreEsp[]> {
     .eq('organization_id', await getOrgId()).order('priorita').order('nome')
   if (error) throw new Error(error.message)
   return (data ?? []) as LettoreEsp[]
+}
+
+/** PC del lettore con il loro stato, per Impostazioni → Collegamenti. */
+export async function getStatoLettoriEsp(): Promise<(LettoreEsp & { acceso: boolean; testo: string })[]> {
+  const ora = Date.now()
+  return (await getLettoriEsp()).map(l => ({ ...l, ...statoLettore(l.ultimo_segnale_at, ora) }))
 }
 
 /** Preventivo di prova su ESP del lettore che sta lavorando (acceso, priorita' migliore). */

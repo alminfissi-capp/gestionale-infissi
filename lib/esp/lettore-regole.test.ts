@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { attendiEsito, codicePerCRM, lettoreAcceso, parseNumero, rigaPrezzoDaEsp } from '@/lib/esp/lettore-regole'
+import { attendiEsito, codicePerCRM, lettoreAcceso, parseNumero, rigaPrezzoDaEsp, statoLettore } from '@/lib/esp/lettore-regole'
 
 describe('codicePerCRM', () => {
   it('toglie i suffissi FP PRO', () => {
@@ -73,5 +73,16 @@ describe('attendiEsito', () => {
   it('riga sparita = errore', async () => {
     const o = orologio()
     expect(await attendiEsito(async () => null, o.attendi, o.adesso)).toEqual({ esito: 'errore' })
+  })
+})
+
+describe('statoLettore', () => {
+  const ora = Date.parse('2026-12-13T12:00:00Z')
+  it('attivo, spento da minuti/ore/giorni, mai partito', () => {
+    expect(statoLettore('2026-12-13T11:59:30Z', ora)).toEqual({ acceso: true, testo: 'attivo' })
+    expect(statoLettore('2026-12-13T11:50:00Z', ora)).toEqual({ acceso: false, testo: 'spento da 10 min' })
+    expect(statoLettore('2026-12-13T09:00:00Z', ora)).toEqual({ acceso: false, testo: 'spento da 3 h' })
+    expect(statoLettore('2026-12-10T12:00:00Z', ora)).toEqual({ acceso: false, testo: 'spento da 3 giorni' })
+    expect(statoLettore(null, ora)).toEqual({ acceso: false, testo: 'mai partito' })
   })
 })
