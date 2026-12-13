@@ -42,6 +42,17 @@ export function tipiVetro(l: ListinoInox, attuali: string[]): string[] {
   return [...nomi, 'Altro']
 }
 
+/** Per la scelta del vetro: i vetri dell'archivio di oggi che il progetto non ha si aggiungono (prezzo e spessore
+ *  dall'archivio); quelli gia' nel progetto tengono i loro valori. I prezzi del progetto cambiano solo con «Aggiorna prezzi». */
+export function conVetriArchivio(progetto: ListinoInox, archivio: ListinoInox | null): ListinoInox {
+  if (!archivio) return progetto
+  const vetri = { ...progetto.vetri }
+  const spessori = { ...(progetto.spessori ?? {}) }
+  for (const [nome, prezzo] of Object.entries(archivio.vetri)) if (!(nome in vetri)) vetri[nome] = prezzo
+  for (const [nome, t] of Object.entries(archivio.spessori ?? {})) if (!(nome in spessori)) spessori[nome] = t
+  return { ...progetto, vetri, spessori }
+}
+
 /** Spessore del tipo: archivio, poi catalogo del motore; null se non si sa (si scrive a mano) */
 export function spessoreVetro(l: ListinoInox, nome: string): number | null {
   const t = l.spessori?.[nome] ?? E.GLASS.find(g => g[0] === nome)?.[1]

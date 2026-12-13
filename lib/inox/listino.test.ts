@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { InoxEngine as E, type ProgettoInox } from '@/lib/inox/motore'
-import { applicaListino, listinoIniziale, nuovaVetrina, spessoreVetro, tipiVetro } from '@/lib/inox/listino'
+import { applicaListino, conVetriArchivio, listinoIniziale, nuovaVetrina, spessoreVetro, tipiVetro } from '@/lib/inox/listino'
 
 describe('listino inox', () => {
   it('applicaListino cambia prezzi e vetri e lascia forma e sezioni', () => {
@@ -104,5 +104,21 @@ describe('aggiornare i prezzi non cambia gli accessori scelti', () => {
     p.glass.A.type = 'Nuovo'; p.glass.A.p = 33
     expect(applicaListino(p, lv).glass.A.p).toBe(33)
     expect(tipiVetro(lv, [])).toEqual(['Prezzato', 'Nuovo', 'Altro'])
+  })
+})
+
+describe('conVetriArchivio', () => {
+  it("aggiunge i vetri dell'archivio che il progetto non ha; quelli del progetto tengono prezzo e spessore", () => {
+    const progetto = { ...listinoIniziale(), vetri: { '55.1': 50, Altro: 0 }, spessori: { '55.1': 11 } }
+    const archivio = { ...listinoIniziale(), vetri: { '55.1': 70, 'Selettivo + Argon': 120 }, spessori: { '55.1': 11.5, 'Selettivo + Argon': 28, 'Senza prezzo': 6 } }
+    const l = conVetriArchivio(progetto, archivio)
+    expect(l.vetri).toEqual({ '55.1': 50, Altro: 0, 'Selettivo + Argon': 120 })
+    expect(l.spessori).toEqual({ '55.1': 11, 'Selettivo + Argon': 28, 'Senza prezzo': 6 })
+    expect(tipiVetro(l, [])).toEqual(['55.1', 'Selettivo + Argon', 'Senza prezzo', 'Altro'])
+    expect(progetto.vetri).toEqual({ '55.1': 50, Altro: 0 })
+  })
+  it('senza archivio resta il listino del progetto', () => {
+    const progetto = listinoIniziale()
+    expect(conVetriArchivio(progetto, null)).toBe(progetto)
   })
 })
