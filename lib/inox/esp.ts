@@ -77,6 +77,20 @@ export function filtroRicercaEsp(testo: string): string | null {
   return ['codice', 'descrizione'].map(c => `${c}.ilike."%${t}%"`).join(',')
 }
 
+/** Unita' di un codice nuovo di un altro fornitore (BR/ML vanno bene anche per i profili) */
+export const UNITA_NUOVO_CODICE = ['PZ', 'BR', 'ML', 'MQ'] as const
+export type UnitaNuovoCodice = (typeof UNITA_NUOVO_CODICE)[number]
+
+/** Messaggio d'errore del modulo «Nuovo codice», null se va bene */
+export function validaNuovoCodice(a: { codice: string; descrizione: string; um: string; lunghezzaBarraMm: number | null; prezzo: number | null }): string | null {
+  if (!a.codice.trim()) return 'Scrivi il codice'
+  if (!a.descrizione.trim()) return 'Scrivi la descrizione'
+  if (!(UNITA_NUOVO_CODICE as readonly string[]).includes(a.um)) return "Scegli l'unità"
+  if (a.um === 'BR' && !(a.lunghezzaBarraMm !== null && Number.isFinite(a.lunghezzaBarraMm) && a.lunghezzaBarraMm > 0)) return 'Scrivi la lunghezza della barra'
+  if (a.prezzo !== null && !(Number.isFinite(a.prezzo) && a.prezzo >= 0)) return 'Prezzo non valido'
+  return null
+}
+
 /** Validita' della cache prezzi del servizio ESP (PREZZO_TTL_MS in actions/magazzino.ts) */
 const TTL_PREZZO_ESP_MS = 12 * 60 * 60 * 1000
 

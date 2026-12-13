@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { costoAlMetro, filtroRicercaEsp, prezzoEspValido, leggiTubolare, proposteTubi, tuboDelMotore } from '@/lib/inox/esp'
+import { validaNuovoCodice } from '@/lib/inox/esp'
 
 describe('leggiTubolare', () => {
   it('quadro grezzo e rettangolo satinato con virgola', () => {
@@ -80,5 +81,19 @@ describe('prezzoEspValido', () => {
     expect(prezzoEspValido({ prezzo: null, da_cache: false, fetched_at: '2026-12-13T11:59:00Z' }, ora)).toBe(false)
     expect(prezzoEspValido({ prezzo: 0, da_cache: false, fetched_at: '2026-12-13T11:59:00Z' }, ora)).toBe(false)
     expect(prezzoEspValido(null, ora)).toBe(false)
+  })
+})
+
+describe('validaNuovoCodice', () => {
+  const ok = { codice: 'C-1', descrizione: 'Cerniera', um: 'PZ', lunghezzaBarraMm: null, prezzo: 4 }
+  it('caso buono = null; ogni campo sbagliato = messaggio', () => {
+    expect(validaNuovoCodice(ok)).toBeNull()
+    expect(validaNuovoCodice({ ...ok, prezzo: null })).toBeNull()
+    expect(validaNuovoCodice({ ...ok, codice: '  ' })).toMatch(/codice/i)
+    expect(validaNuovoCodice({ ...ok, descrizione: '' })).toMatch(/descrizione/i)
+    expect(validaNuovoCodice({ ...ok, um: 'KG' })).toMatch(/unit/i)
+    expect(validaNuovoCodice({ ...ok, um: 'BR', lunghezzaBarraMm: null })).toMatch(/lunghezza/i)
+    expect(validaNuovoCodice({ ...ok, um: 'BR', lunghezzaBarraMm: 6000 })).toBeNull()
+    expect(validaNuovoCodice({ ...ok, prezzo: -1 })).toMatch(/prezzo/i)
   })
 })

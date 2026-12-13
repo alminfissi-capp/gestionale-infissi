@@ -9,9 +9,9 @@ import { requireAccesso } from '@/lib/permessi'
 import { selectAll } from '@/lib/supabase/paginate'
 import { intervalloPagina } from '@/lib/paginazione'
 import { prossimoOrdine } from '@/lib/inox/campi'
-import { filtroRicercaEsp, leggiTubolare, prezzoEspValido, proposteTubi } from '@/lib/inox/esp'
-import { COLONNE_ARTICOLO, caricaArchivio, puoScrivereRilievo, rigaArticolo, salvaImpostazioni } from '@/lib/inox/archivio-db'
-import { collegabileAProfilo, type ImpostazioniInox } from '@/lib/inox/archivio'
+import { filtroRicercaEsp, leggiTubolare, prezzoEspValido, proposteTubi, validaNuovoCodice, type UnitaNuovoCodice } from '@/lib/inox/esp'
+import { COLONNE_ARTICOLO, caricaArchivio, conPrezziCatalogo, puoScrivereRilievo, rigaArticolo, salvaImpostazioni } from '@/lib/inox/archivio-db'
+import { collegabileAProfilo, idEdilsider, type ImpostazioniInox } from '@/lib/inox/archivio'
 import { getPrezzoLive } from '@/actions/magazzino'
 import { InoxEngine as E, type Finitura, type ModoAccessorio } from '@/lib/inox/motore'
 import type { ArticoloInox, TipoArticoloInox } from '@/types/inox'
@@ -27,7 +27,22 @@ const numeroONull = (v: unknown, nonNegativo = true): number | null => {
   return n
 }
 
-export interface RigaCatalogoEsp { codice: string; descrizione: string; um: string | null; reparto: number | null; immagine_url: string | null }
+export interface RigaCatalogoEsp {
+  codice: string; descrizione: string; um: string | null; reparto: number | null; immagine_url: string | null
+  fornitore_principale_id: string | null; prezzo_acquisto: number | null; lunghezza_default: number | null; foto_url: string | null
+}
+const COLONNE_CATALOGO = 'codice, descrizione, um, reparto, immagine_url, fornitore_principale_id, prezzo_acquisto, lunghezza_default, foto_url'
+const rigaCat = (r: Record<string, unknown>): RigaCatalogoEsp => ({
+  ...(r as unknown as RigaCatalogoEsp),
+  prezzo_acquisto: r.prezzo_acquisto === null || r.prezzo_acquisto === undefined ? null : Number(r.prezzo_acquisto),
+  lunghezza_default: r.lunghezza_default === null || r.lunghezza_default === undefined ? null : Number(r.lunghezza_default),
+})
+type Fornitore = { id: string; nome: string }
+async function leggiFornitori(supabase: Awaited<ReturnType<typeof createClient>>, orgId: string): Promise<Fornitore[]> {
+  const { data, error } = await supabase.from('fornitori').select('id, nome').eq('organization_id', orgId).order('nome')
+  controlla(error)
+  return (data ?? []) as Fornitore[]
+}
 
 export async function getArchivioInox(): Esito<{ articoli: ArticoloInox[]; impostazioni: ImpostazioniInox }> {
   await requireAccesso('rilievo')
@@ -61,14 +76,15 @@ export async function salvaImpostazioniInox(imp: ImpostazioniInox): Esito {
 async function leggiArticolo(supabase: Awaited<ReturnType<typeof createClient>>, orgId: string, id: string): Promise<ArticoloInox> {
   const { data, error } = await supabase.from('inox_articoli').select(COLONNE_ARTICOLO).eq('organization_id', orgId).eq('id', id).single()
   controlla(error)
-  return rigaArticolo(data as Record<string, unknown>)
+  const [a] = await conPrezziCatalogo(supabase, orgId, [rigaArticolo(data as Record<string, unknown>)])
+  return a
 }
 
 async function rigaCatalogo(supabase: Awaited<ReturnType<typeof createClient>>, orgId: string, codice: string): Promise<RigaCatalogoEsp | null> {
-  const { data, error } = await supabase.from('catalogo_articoli').select('codice, descrizione, um, reparto, immagine_url')
+  const { data, error } = await supabase.from('catalogo_articoli').select(COLONNE_CATALOGO)
     .eq('organization_id', orgId).eq('codice', codice).limit(1).maybeSingle()
   controlla(error)
-  return (data as RigaCatalogoEsp | null) ?? null
+  return data ? rigaCat(data as Record<string, unknown>) : null
 }
 
 async function prossimo(supabase: Awaited<ReturnType<typeof createClient>>, orgId: string, tipo: TipoArticoloInox): Promise<number> {
@@ -204,7 +220,7 @@ export async function confermaCodiceInox(id: string, conferma: boolean): Esito<{
     const orgId = await getOrgId()
     const riga = conferma
       ? { stato_codice: 'confermato', costo_manuale: null }
-      : { codice_esp: null, codice: null, reparto_esp: null, stato_codice: null, um_esp: null, lunghezza_barra_mm: null, prezzo_esp: null, prezzo_at: null, prezzo_errore: false, immagine_url: null }
+      : { codice_esp: null, codice: null, fornitore_id: null, reparto_esp: null, stato_codice: null, um_esp: null, lunghezza_barra_mm: null, prezzo_esp: null, prezzo_at: null, prezzo_errore: false, immagine_url: null }
     let q = supabase.from('inox_articoli').update({ ...riga, updated_at: new Date().toISOString() }).eq('organization_id', orgId).eq('id', id)
     if (conferma) q = q.not('codice_esp', 'is', null)
     const { error } = await q
@@ -243,8 +259,20 @@ export async function collegaCodiceInox(id: string, codice: string): Esito<{ art
     if (prima.tipo === 'profilo' && !collegabileAProfilo(c.um)) {
       throw new Error(`${c.codice} è venduto a ${c.um ?? 'unità sconosciuta'}: a un profilo serve un codice a barra o a metro`)
     }
+    const edilsider = idEdilsider(await leggiFornitori(supabase, orgId))
+    if (c.fornitore_principale_id && c.fornitore_principale_id !== edilsider) {
+      // Altro fornitore: solo il collegamento, il prezzo resta nel Magazzino
+      const { error } = await supabase.from('inox_articoli').update({
+        codice: c.codice, fornitore_id: c.fornitore_principale_id, descrizione: c.descrizione, costo_manuale: null,
+        immagine_url: c.foto_url ?? c.immagine_url, codice_esp: null, reparto_esp: null, stato_codice: null, um_esp: null,
+        lunghezza_barra_mm: c.lunghezza_default ?? leggiTubolare(c.descrizione)?.lunghezzaMm ?? null,
+        prezzo_esp: null, prezzo_at: null, prezzo_errore: false, updated_at: new Date().toISOString(),
+      }).eq('organization_id', orgId).eq('id', id)
+      controlla(error)
+      return { articolo: await leggiArticolo(supabase, orgId, id) }
+    }
     const { error } = await supabase.from('inox_articoli').update({
-      codice: c.codice, codice_esp: c.codice, reparto_esp: c.reparto, stato_codice: 'confermato', descrizione: c.descrizione, costo_manuale: null,
+      codice: c.codice, codice_esp: c.codice, fornitore_id: null, reparto_esp: c.reparto, stato_codice: 'confermato', descrizione: c.descrizione, costo_manuale: null,
       immagine_url: c.immagine_url, um_esp: c.um, lunghezza_barra_mm: leggiTubolare(c.descrizione)?.lunghezzaMm ?? null,
       prezzo_esp: null, prezzo_at: null, prezzo_errore: false, updated_at: new Date().toISOString(),
     }).eq('organization_id', orgId).eq('id', id)
@@ -280,5 +308,92 @@ export async function aggiornaPrezzoArticoloInox(id: string): Esito<{ articolo: 
     return { articolo: await leggiArticolo(supabase, orgId, id) }
   } catch (e) {
     return { errore: messaggio(e, 'Prezzo non aggiornato') }
+  }
+}
+
+/** Fornitori per la finestra di collegamento: Edilsider (prezzi dal lettore ESP) per primo */
+export async function fornitoriInox(): Esito<{ fornitori: Fornitore[]; edilsider: string | null }> {
+  await requireAccesso('rilievo')
+  try {
+    const supabase = await createClient()
+    const fornitori = await leggiFornitori(supabase, await getOrgId())
+    const edilsider = idEdilsider(fornitori)
+    return { fornitori: [...fornitori].sort((a, b) => Number(b.id === edilsider) - Number(a.id === edilsider)), edilsider }
+  } catch (e) {
+    return { errore: messaggio(e, 'Fornitori non disponibili') }
+  }
+}
+
+/** Articoli del Magazzino di un fornitore; per Edilsider (46.000 articoli) serve il testo, per gli altri anche l'elenco intero */
+export async function cercaCatalogoInox(fornitoreId: string, testo: string, pagina: number): Esito<{ righe: RigaCatalogoEsp[]; totale: number }> {
+  await requireAccesso('rilievo')
+  try {
+    const supabase = await createClient()
+    const orgId = await getOrgId()
+    const filtro = filtroRicercaEsp(testo)
+    const edilsider = idEdilsider(await leggiFornitori(supabase, orgId))
+    if (!filtro && fornitoreId === edilsider) return { righe: [], totale: 0 }
+    const [inizio, fine] = intervalloPagina(pagina)
+    let q = supabase.from('catalogo_articoli').select(COLONNE_CATALOGO, { count: 'exact' })
+      .eq('organization_id', orgId).eq('fornitore_principale_id', fornitoreId)
+    if (filtro) q = q.or(filtro)
+    const { data, error, count } = await q.order('codice').range(inizio, fine)
+    controlla(error)
+    return { righe: ((data ?? []) as Record<string, unknown>[]).map(rigaCat), totale: count ?? 0 }
+  } catch (e) {
+    return { errore: messaggio(e, 'Ricerca non riuscita') }
+  }
+}
+
+/** Codice nuovo di un altro fornitore: nasce nel catalogo del Magazzino col suo prezzo di acquisto */
+export async function nuovoCodiceFornitore(a: {
+  fornitoreId: string; codice: string; descrizione: string; um: UnitaNuovoCodice; lunghezzaBarraMm: number | null; prezzo: number | null
+}): Esito<{ riga: RigaCatalogoEsp }> {
+  await requireAccesso('rilievo', 'scrittura')
+  try {
+    const sbagliato = validaNuovoCodice(a)
+    if (sbagliato) throw new Error(sbagliato)
+    const supabase = await createClient()
+    const orgId = await getOrgId()
+    const fornitori = await leggiFornitori(supabase, orgId)
+    const f = fornitori.find(x => x.id === a.fornitoreId)
+    if (!f) throw new Error('Fornitore non trovato')
+    if (f.id === idEdilsider(fornitori)) throw new Error('I codici Edilsider arrivano dal catalogo ESP: cercali nella lista')
+    const codice = a.codice.trim()
+    const esiste = await rigaCatalogo(supabase, orgId, codice)
+    if (esiste) {
+      const di = fornitori.find(x => x.id === esiste.fornitore_principale_id)?.nome ?? 'nessun fornitore'
+      throw new Error(`Il codice ${codice} è già nel Magazzino con il fornitore ${di}`)
+    }
+    const { error } = await supabase.from('catalogo_articoli').insert({
+      organization_id: orgId, codice, descrizione: a.descrizione.trim(), um: a.um, fornitore_principale_id: f.id,
+      prezzo_acquisto: a.prezzo, lunghezza_default: a.um === 'BR' ? a.lunghezzaBarraMm : null,
+    })
+    if (error && /duplicate key/i.test(error.message)) throw new Error(`Il codice ${codice} è già nel Magazzino`)
+    controlla(error)
+    const riga = await rigaCatalogo(supabase, orgId, codice)
+    if (!riga) throw new Error('Articolo non creato')
+    return { riga }
+  } catch (e) {
+    return { errore: messaggio(e, 'Codice non creato') }
+  }
+}
+
+/** Prezzo di una riga di altro fornitore: si scrive nel Magazzino (unica fonte), non nella riga inox */
+export async function prezzoCatalogoInox(id: string, prezzo: number | null): Esito<{ articolo: ArticoloInox }> {
+  await requireAccesso('rilievo', 'scrittura')
+  try {
+    const p = numeroONull(prezzo)
+    const supabase = await createClient()
+    const orgId = await getOrgId()
+    const a = await leggiArticolo(supabase, orgId, id)
+    if (!a.fornitore_id || !a.codice) throw new Error('Articolo non collegato al Magazzino')
+    if (a.fuori_catalogo) throw new Error(`${a.codice} non è più nel Magazzino`)
+    const { error } = await supabase.from('catalogo_articoli').update({ prezzo_acquisto: p, updated_at: new Date().toISOString() })
+      .eq('organization_id', orgId).eq('codice', a.codice)
+    controlla(error)
+    return { articolo: await leggiArticolo(supabase, orgId, id) }
+  } catch (e) {
+    return { errore: messaggio(e, 'Prezzo non salvato') }
   }
 }
