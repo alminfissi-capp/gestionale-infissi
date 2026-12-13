@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { articoliDaListino, costoArticolo, collegabileAProfilo, impostazioniDaListino, listinoDaArchivio, overDaTenere } from '@/lib/inox/archivio'
+import { articoliDaListino, costoArticolo, collegabileAProfilo, idEdilsider, impostazioniDaListino, listinoDaArchivio, overDaTenere } from '@/lib/inox/archivio'
 import { listinoIniziale } from '@/lib/inox/listino'
 import type { ArticoloInox } from '@/types/inox'
 
@@ -7,6 +7,7 @@ const base = {
   id: 'x', codice: null, codice_esp: null, reparto_esp: null, stato_codice: null, tubo: null, finitura: null, descrizione: '',
   immagine_url: null, um_esp: null, lunghezza_barra_mm: null, prezzo_esp: null, prezzo_at: null, prezzo_errore: false,
   costo_manuale: null, spessore: null, q: null, m: null, ordine: 0,
+  fornitore_id: null, fornitore_nome: null, prezzo_catalogo: null, um_catalogo: null, fuori_catalogo: false,
 } as Omit<ArticoloInox, 'tipo'>
 const prof = (o: Partial<ArticoloInox>) => ({ ...base, tipo: 'profilo', tubo: '40x40x2', finitura: 'sat', ...o }) as ArticoloInox
 const conId = (a: Omit<ArticoloInox, 'id'>[]) => a.map((x, i) => ({ ...x, id: String(i) }) as ArticoloInox)
@@ -77,5 +78,26 @@ describe('collegabileAProfilo', () => {
     expect(collegabileAProfilo('ml')).toBe(true)
     expect(collegabileAProfilo('ACC. PEZZO')).toBe(false)
     expect(collegabileAProfilo(null)).toBe(false)
+  })
+})
+
+describe('costoArticolo con altro fornitore', () => {
+  const acc = (o: Partial<ArticoloInox>) => ({ ...base, tipo: 'accessorio', fornitore_id: 'f', codice: 'X1', ...o }) as ArticoloInox
+  it('prezzo del Magazzino; il costo a mano vince; fuori catalogo = nessuno', () => {
+    expect(costoArticolo(acc({ prezzo_catalogo: 4.5 }))).toBe(4.5)
+    expect(costoArticolo(acc({ prezzo_catalogo: 4.5, costo_manuale: 3 }))).toBe(3)
+    expect(costoArticolo(acc({ prezzo_catalogo: null }))).toBeNull()
+    expect(costoArticolo(acc({ prezzo_catalogo: 4.5, fuori_catalogo: true }))).toBeNull()
+  })
+  it('profilo a barra: €/m dalla lunghezza della barra', () => {
+    expect(costoArticolo(prof({ fornitore_id: 'f', codice: 'P', prezzo_catalogo: 30, um_catalogo: 'BR', lunghezza_barra_mm: 6000 }))).toBe(5)
+    expect(costoArticolo(prof({ fornitore_id: 'f', codice: 'P', prezzo_catalogo: 7, um_catalogo: 'ML' }))).toBe(7)
+  })
+})
+
+describe('idEdilsider', () => {
+  it('il fornitore col nome Edilsider, altrimenti null', () => {
+    expect(idEdilsider([{ id: 'a', nome: 'CAME' }, { id: 'b', nome: 'Edilsider SpA' }])).toBe('b')
+    expect(idEdilsider([{ id: 'a', nome: 'CAME' }])).toBeNull()
   })
 })
