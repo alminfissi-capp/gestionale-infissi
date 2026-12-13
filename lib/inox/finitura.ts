@@ -15,7 +15,7 @@ export function nodiDaMostrare(p: ProgettoInox): NodoId[] {
 }
 
 /** I tubi che finiscono davvero nei tagli e nel prezzo */
-const tubiUsati = (p: ProgettoInox) => {
+export const tubiUsati = (p: ProgettoInox) => {
   const usati = E.usedNodes(p)
   return (Object.keys(p.nodes) as NodoId[]).flatMap(k => {
     if (usati[k]) return p.nodes[k].items

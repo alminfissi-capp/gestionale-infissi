@@ -9,7 +9,8 @@ import { requireAccesso } from '@/lib/permessi'
 import { selectAll } from '@/lib/supabase/paginate'
 import { intervalloPagina } from '@/lib/paginazione'
 import { applicaListino, nuovaVetrina } from '@/lib/inox/listino'
-import { listinoDaArchivio, overDaTenere } from '@/lib/inox/archivio'
+import { listinoDaArchivio, overDaTenere, profiliDisponibili } from '@/lib/inox/archivio'
+import { elencoDaSistemare, tubiDaSistemare } from '@/lib/inox/disponibili'
 import { caricaArchivio, completaListino, puoScrivereRilievo } from '@/lib/inox/archivio-db'
 import { calcolaVetrina, prezzoUnitarioRiga, profiloConPercentuali, tipologiaRiga } from '@/lib/inox/costi'
 import { normalizzaProgetto } from '@/lib/inox/normalizza'
@@ -40,6 +41,18 @@ export async function getListinoInox(): Esito<ListinoInox> {
     return listinoDaArchivio(impostazioni, articoli)
   } catch (e) {
     return { errore: messaggio(e, 'Listino inox non disponibile') }
+  }
+}
+
+/** Profili dell'archivio usabili in progettazione, come «tubo|finitura» */
+export async function getProfiliArchivioInox(): Esito<{ profili: string[] }> {
+  await requireAccesso('rilievo')
+  try {
+    const supabase = await createClient()
+    const { articoli } = await caricaArchivio(supabase, await getOrgId(), false)
+    return { profili: [...profiliDisponibili(articoli)] }
+  } catch (e) {
+    return { errore: messaggio(e, 'Profili non disponibili') }
   }
 }
 
@@ -381,6 +394,14 @@ export async function trasferisciInoxInPreventivi(
     const base = (await profiliPer(supabase, orgId, [progetto.config_prev_fp_id])).get(progetto.config_prev_fp_id)
     if (!base) return { errore: 'Profilo di calcolo non trovato: sincronizza FP PRO' }
     const profilo = profiloConPercentuali(base, progetto.percentuali)
+
+    // Niente preventivi con tubi che non si trovano o a 0 € (scelta dell'utente, spec 2026-12-13 materiali)
+    const { articoli: archivio } = await caricaArchivio(supabase, orgId, false)
+    const disponibili = profiliDisponibili(archivio)
+    const problemi = vetrine.map((v, i) => ({ v, i, t: tubiDaSistemare(E.migrate(v.progetto), disponibili) })).filter(x => x.t.length)
+    if (problemi.length) {
+      return { errore: problemi.map(x => `Vetrina «${x.v.posizione || `n. ${x.i + 1}`}»: sistema ${elencoDaSistemare(x.t)}`).join(' · ') }
+    }
 
     const { data: gia } = await supabase.from('articoli_preventivo').select('preventivo_id')
       .eq('organization_id', orgId).eq('config_inox->>progettoId', progettoId).limit(1)

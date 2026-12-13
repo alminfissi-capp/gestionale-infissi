@@ -24,9 +24,9 @@ export function profiloConPercentuali(base: ProfiloCalcolo, percentuali: Percent
 }
 
 function righeMateriali(c: CalcInox): RigaMateriale[] {
-  const { kname, finName } = E.util
+  const { ktag } = E.util
   const righe: RigaMateriale[] = [
-    ...c.prof.map(x => ({ gruppo: 'profili' as const, codice: `${x.k}|${x.f}`, descrizione: `Tubo ${kname(x.k)} ${finName(x.f)}`, quantita: x.m, unita: 'm', costo: x.cost })),
+    ...c.prof.map(x => ({ gruppo: 'profili' as const, codice: `${x.k}|${x.f}`, descrizione: `Tubo ${ktag(x.k, x.f)}`, quantita: x.m, unita: 'm', costo: x.cost })),
     ...c.glass.list.map(g => ({ gruppo: 'vetri' as const, codice: g.type, descrizione: `Vetro ${g.type} ${Math.round(g.w)}×${Math.round(g.h)} (${g.kind === 'A' ? 'anta' : 'fisso'})`, quantita: g.a * g.q, unita: 'm²', costo: g.cost })),
     { gruppo: 'accessori', codice: 'GUARNIZIONE', descrizione: 'Guarnizione vetri', quantita: c.gask.m, unita: 'm', costo: c.gask.cost },
     ...c.acc.map(a => ({ gruppo: 'accessori' as const, codice: a.c, descrizione: a.d, quantita: a.qt, unita: 'pz', costo: a.tot })),

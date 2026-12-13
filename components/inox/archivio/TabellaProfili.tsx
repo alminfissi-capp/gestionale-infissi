@@ -158,7 +158,7 @@ export default function TabellaProfili({ articoli, impostazioni, azioni }: {
         </div>
       </section>
 
-      <CercaArticolo aperto={collega !== null} soloBarraOMetro titolo={collega ? `Codice per ${E.util.kname(collega.tubo!)} ${E.util.finName(collega.finitura!)}` : ''}
+      <CercaArticolo aperto={collega !== null} soloBarraOMetro titolo={collega ? `Codice per ${etichettaTubo(collega.tubo!, collega.finitura!)}` : ''}
         testoIniziale={collega?.tubo ? collega.tubo.toUpperCase().replace('.', ',') : ''}
         key={collega?.id ?? 'chiuso'} onChiudi={() => setCollega(null)}
         onScegli={async r => {

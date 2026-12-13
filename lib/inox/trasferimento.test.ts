@@ -31,7 +31,8 @@ describe('noteRigaInox', () => {
     expect(n[0]).toBe('Posizione: Ingresso')
     expect(n).toContain('Vetro ante: 55.1')
     expect(n.some(r => r.startsWith('Vetro fissi'))).toBe(false) // nessun fisso nella porta 2 ante
-    expect(n).toContain('Tubolare: satinato e grezzo')
+    expect(n).toContain('Materiale: acciaio inox')
+    expect(n).toContain('Finiture: satinato, grezzo')
     const acc = n.find(r => r.startsWith('Accessori: '))!
     expect(acc).toContain('Cerniera inox a 2 ali da 140 a sfilare (402I-140)')
     expect(acc).not.toContain('Catenaccio')

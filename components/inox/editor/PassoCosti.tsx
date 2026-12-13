@@ -13,7 +13,7 @@ import type { ProfiloCalcolo } from '@/lib/fppro/calcolo/tipi'
 import CampoNumero from './CampoNumero'
 import type { Vetrina } from './useVetrina'
 
-const { f0, f1, eur, kname, finName } = E.util
+const { f0, f1, eur } = E.util
 // Materiale della vetrina dalla finitura del primo tubo (una vetrina e' di un solo materiale)
 const P0 = (p: { nodes: Record<string, { items: { fin: Finitura }[] }> }): Finitura => Object.values(p.nodes).flatMap(n => n.items)[0]?.fin ?? 'sat'
 const NOMI_FASI = { taglio: 'Taglio', lavorazione: 'Lavorazione', montaggio: 'Montaggio', assemblaggio: 'Assemblaggio', posa: 'Posa in opera' } as const
@@ -73,11 +73,11 @@ export default function PassoCosti({ v, profilo }: { v: Vetrina; profilo: Profil
                 const forzato = p.prices.over[chiave]
                 return (
                   <tr key={chiave} className="border-t">
-                    <td className="p-2">{kname(x.k)} {finName(x.f)}</td>
+                    <td className="p-2">{E.util.ktag(x.k, x.f)}</td>
                     <td className="p-2 text-right tabular-nums">{x.bars.length}</td>
                     <td className="p-2 text-right">
                       <Input type="number" step="0.001" className="ml-auto h-10 w-28 text-right text-base" placeholder={x.p.toFixed(2)} value={forzato ?? ''}
-                        aria-label={`€ al metro ${kname(x.k)}`}
+                        aria-label={`€ al metro ${E.util.ktag(x.k, x.f)}`}
                         onChange={e => { const t = e.target.value; modifica(q => { const n = Number(t.replace(',', '.')); if (t === '' || !Number.isFinite(n)) delete q.prices.over[chiave]; else q.prices.over[chiave] = Math.max(0, n) }, { storia: false }) }} />
                     </td>
                     <td className="p-2 text-right tabular-nums">{eur(x.cost)}</td>
@@ -95,7 +95,7 @@ export default function PassoCosti({ v, profilo }: { v: Vetrina; profilo: Profil
         <h2 className="font-semibold">Barre e tagli</h2>
         {calc.O.map(o => (
           <div key={o.key} className="space-y-1">
-            <h3 className="text-sm font-semibold">{kname(o.k)} {finName(o.f)} · {o.bars.length} barre</h3>
+            <h3 className="text-sm font-semibold">{E.util.ktag(o.k, o.f)} · {o.bars.length} barre</h3>
             {o.over.length > 0 && <p className="text-sm text-red-600">{o.over.length} pezzi più lunghi della barra: serve una giunta.</p>}
             {o.bars.map((b, i) => (
               <div key={i} className="flex items-center gap-2 text-xs">
@@ -121,7 +121,7 @@ export default function PassoCosti({ v, profilo }: { v: Vetrina; profilo: Profil
               <tbody>
                 {calc.P.map((x, i) => (
                   <tr key={i} className="border-t">
-                    <td className="p-1.5 font-bold">{x.mark}</td><td className="p-1.5">{x.el} – {x.part}</td><td className="p-1.5">{kname(x.k)} {finName(x.f)}</td>
+                    <td className="p-1.5 font-bold">{x.mark}</td><td className="p-1.5">{x.el} – {x.part}</td><td className="p-1.5">{E.util.ktag(x.k, x.f)}</td>
                     <td className="p-1.5 text-right font-bold tabular-nums">{f1(x.len)}</td><td className="p-1.5">{x.ang}</td><td className="p-1.5 text-right tabular-nums">{x.q}</td>
                   </tr>
                 ))}

@@ -1,7 +1,7 @@
 // Archivio inox → listino: progetti, editor e calcolo continuano a usare ListinoInox, che ora si
 // costruisce dall'archivio (profili, accessori, vetri) piu' le impostazioni dell'organizzazione
 // (€/kg, guarnizione, taglio barre). Spec 2026-12-13. Puro, senza Supabase.
-import { InoxEngine as E, type Finitura, type PrezziProgetto } from '@/lib/inox/motore'
+import { InoxEngine as E, type PrezziProgetto } from '@/lib/inox/motore'
 import { costoAlMetro } from '@/lib/inox/esp'
 import { eFinitura } from '@/lib/inox/finiture'
 import type { ArticoloInox, ListinoInox } from '@/types/inox'
