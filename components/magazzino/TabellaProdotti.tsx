@@ -15,7 +15,7 @@ import {
 } from '@/components/ui/alert-dialog'
 import DialogProdotto from './DialogProdotto'
 import { useSyncQueue } from './useSyncQueue'
-import { deleteProdotto, getPrezzoLive } from '@/actions/magazzino'
+import { deleteProdotto, sincronizzaPrezzoLive } from '@/actions/magazzino'
 import type { ArticoloCatalogo, PrezzoLive } from '@/types/catalogo-esp'
 import type { CategoriaMagazzino, Fornitore, PosizioneMagazzino, CatalogoArticolo } from '@/types/magazzino'
 import { REPARTI } from '@/types/catalogo-esp'
@@ -67,7 +67,15 @@ function CellSync({
     setIsLoading(true)
     onSyncStart(codice)
     try {
-      const p = await getPrezzoLive(codice, reparto)
+      const esito = await sincronizzaPrezzoLive(codice, reparto)
+      if ('problema' in esito) {
+        toast.error(esito.problema === 'scaduta'
+          ? `${codice}: il PC dell'ufficio non ha risposto in tempo, riprova`
+          : `${codice}: nessun PC per i prezzi ESP disponibile — resta il prezzo di prima`)
+        onSyncDone(null)
+        return
+      }
+      const p = esito.prezzo
       if (p) {
         setPrezzo(p)
         if (p.da_cache) {
@@ -82,14 +90,7 @@ function CellSync({
       }
       onSyncDone(p)
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Errore'
-      if (msg === 'timeout') {
-        toast.error(`${codice}: il PC dell'ufficio non ha risposto in tempo, riprova`)
-      } else if (msg === 'spento') {
-        toast.error(`${codice}: nessun PC per i prezzi ESP acceso — resta il prezzo di prima`)
-      } else {
-        toast.error(`Errore: ${msg}`)
-      }
+      toast.error(`${codice}: prezzo non aggiornato (${err instanceof Error ? err.message : 'errore'})`)
       onSyncDone(null)
     } finally {
       setIsLoading(false)
@@ -156,8 +157,6 @@ export default function TabellaProdotti({ prodotti, totale, pagina, categorie, f
   const [prezziMap, setPrezziMap] = useState<Record<string, PrezzoLive>>(() =>
     Object.fromEntries(prodotti.filter((p) => p.prezzo_cache).map((p) => [p.codice, p.prezzo_cache!]))
   )
-
-  // Scalda il backend ESP al mount della pagina (fire & forget)
 
   // Lock globale: un solo sync alla volta; isPending=true durante router.refresh()
   const [syncingCodice, setSyncingCodice] = useState<string | null>(null)

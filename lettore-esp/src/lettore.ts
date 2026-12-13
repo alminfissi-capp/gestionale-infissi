@@ -8,11 +8,13 @@ import { impostaLog, log, messaggio } from './log.ts'
 import { chiudi, prendi, segnale } from './rpc.ts'
 import { creaScraper } from './scraper.ts'
 
-const VERSIONE = '1.0.0'
+const VERSIONE = '1.1.0'
 const SEGNALE_MS = 30_000
 const GIRO_MS = 1_500
 // La riserva chiude Edilsider dopo 20 minuti senza lavoro: cosi' non tiene una seconda sessione aperta
 const RISERVA_CHIUDE_DOPO_MS = 20 * 60_000
+// Login non riuscito: niente richieste (lavora la riserva) e nuovo tentativo dopo 5 minuti
+const RIPROVA_LOGIN_MS = 5 * 60_000
 
 const attendi = (ms: number) => new Promise<void>(ok => setTimeout(ok, ms))
 const base = fileURLToPath(new URL('../../', import.meta.url))
@@ -26,7 +28,7 @@ async function main(): Promise<void> {
   let tokenSegnalato = false
   const segnala = async () => {
     try {
-      const ok = await segnale(cfg, VERSIONE, scraper.nOrdine())
+      const ok = await segnale(cfg, VERSIONE, scraper.nOrdine(), scraper.loginFallitoAt() == null)
       if (!ok && !tokenSegnalato) log('Token non valido: questo PC non e\' registrato in WinStudio (rifai la cartella)')
       tokenSegnalato = !ok
     } catch (e) {
@@ -37,11 +39,24 @@ async function main(): Promise<void> {
   setInterval(() => void segnala(), SEGNALE_MS)
 
   // Il principale apre subito Edilsider (prima richiesta veloce); la riserva solo quando serve
-  if (cfg.priorita === 1) scraper.prepara().catch(e => log(`Avvio non riuscito, riprovo alla prima richiesta: ${messaggio(e)}`))
+  if (cfg.priorita === 1) scraper.prepara().catch(e => log(`Login a Edilsider non riuscito, riprovo tra 5 minuti: ${messaggio(e)}`))
 
   let ultimoLavoro = Date.now()
   let erroriCoda = 0
   for (;;) {
+    const fallito = scraper.loginFallitoAt()
+    if (fallito != null) {
+      if (Date.now() - fallito < RIPROVA_LOGIN_MS) { await attendi(GIRO_MS); continue }
+      try {
+        await scraper.prepara()
+        log('Login a Edilsider riuscito: riprendo le richieste')
+        void segnala()
+      } catch (e) {
+        log(`Login a Edilsider ancora non riuscito, riprovo tra 5 minuti: ${messaggio(e)}`)
+      }
+      continue
+    }
+
     let r = null
     try {
       r = await prendi(cfg)
@@ -73,6 +88,10 @@ async function main(): Promise<void> {
       errore = messaggio(e)
       // browser in uno stato dubbio: si riparte pulito alla prossima richiesta
       await scraper.chiudi()
+      if (scraper.loginFallitoAt() != null) {
+        log('Edilsider non mi fa entrare: lascio le richieste alla riserva e riprovo tra 5 minuti')
+        void segnala()
+      }
     }
     log(`${r.codice}: ${stato}${errore ? ` (${errore})` : ''} in ${Math.round((Date.now() - inizio) / 1000)} s`)
     ultimoLavoro = Date.now()

@@ -23,10 +23,10 @@ export default async function LettoreEspStato() {
           <ul className="divide-y">
             {lettori.map(l => (
               <li key={l.nome} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 text-sm">
-                <span className={`size-2.5 rounded-full ${l.acceso ? 'bg-emerald-500' : 'bg-gray-300'}`} aria-hidden />
+                <span className={`size-2.5 rounded-full ${l.problema ? 'bg-amber-500' : l.acceso ? 'bg-emerald-500' : 'bg-gray-300'}`} aria-hidden />
                 <span className="font-medium">{l.nome}</span>
                 <span className="text-gray-500">{l.priorita === 1 ? 'principale' : 'riserva'}</span>
-                <span className={l.acceso ? 'text-emerald-700' : 'text-gray-500'}>{l.testo}</span>
+                <span className={l.problema ? 'text-amber-700' : l.acceso ? 'text-emerald-700' : 'text-gray-500'}>{l.testo}</span>
                 {l.versione && <span className="ml-auto text-xs text-gray-400">v{l.versione}</span>}
               </li>
             ))}

@@ -14,8 +14,9 @@ async function rpc<T>(cfg: ConfigLettore, nome: string, args: Record<string, unk
   return (await r.json()) as T
 }
 
-export const segnale = (cfg: ConfigLettore, versione: string, nOrdine: string | null) =>
-  rpc<boolean>(cfg, 'esp_lettore_segnale', { p_token: cfg.token, p_versione: versione, p_n_ordine: nOrdine })
+/** pronto = in grado di entrare in Edilsider: se false la riserva prende il lavoro. */
+export const segnale = (cfg: ConfigLettore, versione: string, nOrdine: string | null, pronto: boolean) =>
+  rpc<boolean>(cfg, 'esp_lettore_segnale', { p_token: cfg.token, p_versione: versione, p_n_ordine: nOrdine, p_pronto: pronto })
 
 export async function prendi(cfg: ConfigLettore): Promise<RichiestaEsp | null> {
   const righe = await rpc<RichiestaEsp[]>(cfg, 'esp_lettore_prendi', { p_token: cfg.token })

@@ -26,6 +26,10 @@ export function creaScraper(o: OpzioniScraper) {
   let page: Page | null = null
   let pronto = false
   let nOrdine = leggiNOrdine()
+  // Un solo avvio alla volta (come l'initPromise dello scraper originale)
+  let avvio: Promise<Page> | null = null
+  // Ultimo login non riuscito: il lettore smette di prendere richieste e lascia lavorare la riserva
+  let loginFallitoAt: number | null = null
 
   function leggiNOrdine(): string {
     try { return existsSync(o.fileStato) ? String(JSON.parse(readFileSync(o.fileStato, 'utf8')).nOrdine ?? '0') : '0' } catch { return '0' }
@@ -61,8 +65,20 @@ export function creaScraper(o: OpzioniScraper) {
   }
 
   async function avvia(): Promise<Page> {
+    try {
+      const p = await accedi()
+      loginFallitoAt = null
+      return p
+    } catch (e) {
+      loginFallitoAt = Date.now()
+      await chiudiBrowser()
+      throw e
+    }
+  }
+
+  async function accedi(): Promise<Page> {
     o.log('Avvio il browser e faccio il login a Edilsider...')
-    await chiudi()
+    await chiudiBrowser()
     browser = await pw.chromium.launch({ channel: o.canale ?? 'msedge', headless: true })
     context = await browser.newContext()
     page = await context.newPage()
@@ -76,7 +92,6 @@ export function creaScraper(o: OpzioniScraper) {
     await navigaAlPreventivo(page, nOrdine === '0' ? null : nOrdine)
     // Dentro davvero solo se si vede il campo di ricerca del preventivo (non basta un indirizzo sotto /esp/)
     if (paginaDiLogin(page.url()) || (await page.locator('#thSearchArticolo').count()) === 0) {
-      await chiudi()
       throw new Error('Login Edilsider non riuscito: controlla utente e password (reinstalla per cambiarli)')
     }
     pronto = true
@@ -87,10 +102,17 @@ export function creaScraper(o: OpzioniScraper) {
   async function pagina(): Promise<Page> {
     if (browser && !browser.isConnected()) pronto = false
     if (page && page.isClosed()) pronto = false
-    return pronto && page ? page : avvia()
+    if (pronto && page) return page
+    avvio ??= avvia().finally(() => { avvio = null })
+    return avvio
   }
 
   async function chiudi(): Promise<void> {
+    if (avvio) await avvio.catch(() => {})
+    await chiudiBrowser()
+  }
+
+  async function chiudiBrowser(): Promise<void> {
     pronto = false
     const b = browser
     browser = null; context = null; page = null
@@ -150,7 +172,8 @@ export function creaScraper(o: OpzioniScraper) {
     let riga = await cercaRiga(pg, codice, reparto)
     if (!riga && codiceCRM !== codice) {
       o.log(`[SCRAPE] ${codice} → riprovo con la base: ${codiceCRM}`)
-      riga = await cercaRiga(pg, codiceCRM, reparto)
+      // dopo un ri-login la pagina vecchia e' chiusa: si usa quella nuova
+      riga = await cercaRiga(page ?? pg, codiceCRM, reparto)
     }
     if (!riga) return null
     const r = riga
@@ -209,5 +232,13 @@ export function creaScraper(o: OpzioniScraper) {
     return { codice, descrizione, immagine_url, um, prezzo, totale, disponibile_al, disponibile_ct, qty_al, qty_ct }
   }
 
-  return { leggi, chiudi, prepara: () => pagina().then(() => undefined), nOrdine: () => (nOrdine === '0' ? null : nOrdine), attivo: () => pronto }
+  return {
+    leggi,
+    chiudi,
+    prepara: () => pagina().then(() => undefined),
+    nOrdine: () => (nOrdine === '0' ? null : nOrdine),
+    attivo: () => pronto,
+    /** Momento dell'ultimo login non riuscito (null se l'ultimo e' riuscito o non e' mai stato tentato) */
+    loginFallitoAt: () => loginFallitoAt,
+  }
 }

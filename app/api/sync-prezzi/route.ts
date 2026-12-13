@@ -8,6 +8,8 @@ import { rigaPrezzoDaEsp } from '@/lib/esp/lettore-regole'
 export const maxDuration = 300
 
 const MAX_ITEMS = 10
+// Ogni articolo puo' attendere il PC fino a 90 s: oltre questo tempo il resto torna in coda (maxDuration 300)
+const LIMITE_GIRO_MS = 200_000
 
 export async function POST(request: NextRequest) {
   const supabase = await createClient()
@@ -45,7 +47,16 @@ export async function POST(request: NextRequest) {
         controller.enqueue(encoder.encode(`data: ${JSON.stringify(data)}\n\n`))
       }
 
-      for (const { codice, reparto } of limited) {
+      const inizio = Date.now()
+      for (const [i, { codice, reparto }] of limited.entries()) {
+        if (Date.now() - inizio > LIMITE_GIRO_MS) {
+          await supabase
+            .from('catalogo_sync_queue')
+            .update({ status: 'pending', updated_at: new Date().toISOString() })
+            .eq('organization_id', orgId)
+            .in('codice', limited.slice(i).map(x => x.codice))
+          break
+        }
         try {
           // Prezzo letto dai PC dell'ufficio (coda esp_richieste)
           const esito = await chiediPrezzoEsp(codice, reparto)

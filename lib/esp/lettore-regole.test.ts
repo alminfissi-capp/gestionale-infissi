@@ -79,11 +79,15 @@ describe('attendiEsito', () => {
 describe('statoLettore', () => {
   const ora = Date.parse('2026-12-13T12:00:00Z')
   it('attivo, spento da minuti/ore/giorni, mai partito', () => {
-    expect(statoLettore('2026-12-13T11:59:30Z', ora)).toEqual({ acceso: true, testo: 'attivo' })
-    expect(statoLettore('2026-12-13T11:50:00Z', ora)).toEqual({ acceso: false, testo: 'spento da 10 min' })
-    expect(statoLettore('2026-12-13T09:00:00Z', ora)).toEqual({ acceso: false, testo: 'spento da 3 h' })
-    expect(statoLettore('2026-12-10T12:00:00Z', ora)).toEqual({ acceso: false, testo: 'spento da 3 giorni' })
-    expect(statoLettore(null, ora)).toEqual({ acceso: false, testo: 'mai partito' })
+    expect(statoLettore('2026-12-13T11:59:30Z', '2026-12-13T11:59:30Z', ora)).toEqual({ acceso: true, problema: false, testo: 'attivo' })
+    expect(statoLettore('2026-12-13T11:50:00Z', '2026-12-13T11:50:00Z', ora)).toEqual({ acceso: false, problema: false, testo: 'spento da 10 min' })
+    expect(statoLettore('2026-12-13T09:00:00Z', null, ora)).toEqual({ acceso: false, problema: false, testo: 'spento da 3 h' })
+    expect(statoLettore('2026-12-10T12:00:00Z', null, ora)).toEqual({ acceso: false, problema: false, testo: 'spento da 3 giorni' })
+    expect(statoLettore(null, null, ora)).toEqual({ acceso: false, problema: false, testo: 'mai partito' })
+  })
+  it('acceso ma non entra in Edilsider', () => {
+    expect(statoLettore('2026-12-13T11:59:30Z', '2026-12-13T11:40:00Z', ora)).toEqual({ acceso: true, problema: true, testo: 'acceso, ma non entra in Edilsider' })
+    expect(statoLettore('2026-12-13T11:59:30Z', null, ora)).toEqual({ acceso: true, problema: true, testo: 'acceso, ma non entra in Edilsider' })
   })
 })
 

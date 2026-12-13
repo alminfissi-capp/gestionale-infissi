@@ -852,7 +852,22 @@ export async function getScraperPreventivo(): Promise<string | null> {
   }
 }
 
+/** Esito per il browser: i messaggi degli errori lanciati dalle Server Action non arrivano in produzione. */
+export type EsitoPrezzoLive = { prezzo: PrezzoLive | null } | { problema: 'spento' | 'scaduta' }
+
+/** Per il Magazzino (browser): prezzo, oppure perche' non si e' potuto leggere. */
+export async function sincronizzaPrezzoLive(codice: string, reparto?: number | null): Promise<EsitoPrezzoLive> {
+  return prezzoLiveConEsito(codice, reparto)
+}
+
+/** Per il server (Archivio inox): lancia 'spento' / 'timeout' quando non si e' potuto leggere. */
 export async function getPrezzoLive(codice: string, reparto?: number | null): Promise<PrezzoLive | null> {
+  const r = await prezzoLiveConEsito(codice, reparto)
+  if ('problema' in r) throw new Error(r.problema === 'scaduta' ? 'timeout' : 'spento')
+  return r.prezzo
+}
+
+async function prezzoLiveConEsito(codice: string, reparto?: number | null): Promise<EsitoPrezzoLive> {
   const supabase = await createClient()
   const orgId = await getOrgId()
 
@@ -867,7 +882,7 @@ export async function getPrezzoLive(codice: string, reparto?: number | null): Pr
   if (cached) {
     const age = Date.now() - new Date(cached.fetched_at).getTime()
     if (age < PREZZO_TTL_MS) {
-      return {
+      return { prezzo: {
         codice: cached.codice,
         prezzo: cached.prezzo,
         disponibile_al: cached.disponibile_al,
@@ -876,7 +891,7 @@ export async function getPrezzoLive(codice: string, reparto?: number | null): Pr
         qty_ct: cached.qty_ct,
         fetched_at: cached.fetched_at,
         da_cache: true,
-      }
+      } }
     }
   }
 
@@ -884,42 +899,39 @@ export async function getPrezzoLive(codice: string, reparto?: number | null): Pr
   const vecchio = cached
     ? { codice, prezzo: cached.prezzo, disponibile_al: cached.disponibile_al, disponibile_ct: cached.disponibile_ct, qty_al: cached.qty_al, qty_ct: cached.qty_ct, fetched_at: cached.fetched_at, da_cache: true }
     : null
-  {
-    const esito = await chiediPrezzoEsp(codice, reparto)
-    // non trovato sul CRM → non restituire cache scaduta (sarebbe un falso "sincronizzato")
-    if (esito.esito === 'non_trovato') return null
-    if (esito.esito === 'scaduta') throw new Error('timeout')
-    // Nessun PC acceso: lo si dice subito (chi chiama tiene il prezzo di prima)
-    if (esito.esito === 'spento') throw new Error('spento')
-    if (esito.esito !== 'ok') return vecchio
-    const json = esito.json
-    const { campiArticolo, ...prezzi } = rigaPrezzoDaEsp(json)
-    const priceRow = { organization_id: orgId, codice, ...prezzi }
+  const esito = await chiediPrezzoEsp(codice, reparto)
+  // non trovato sul CRM → non restituire cache scaduta (sarebbe un falso "sincronizzato")
+  if (esito.esito === 'non_trovato') return { prezzo: null }
+  // Nessun PC acceso o risposta in ritardo: lo si dice (chi chiama tiene il prezzo di prima)
+  if (esito.esito === 'scaduta' || esito.esito === 'spento') return { problema: esito.esito }
+  if (esito.esito !== 'ok') return { prezzo: vecchio }
+  const json = esito.json
+  const { campiArticolo, ...prezzi } = rigaPrezzoDaEsp(json)
+  const priceRow = { organization_id: orgId, codice, ...prezzi }
 
-    // Salva prezzo in catalogo_prezzi
-    await supabase.from('catalogo_prezzi').upsert(priceRow, { onConflict: 'organization_id,codice' })
+  // Salva prezzo in catalogo_prezzi
+  await supabase.from('catalogo_prezzi').upsert(priceRow, { onConflict: 'organization_id,codice' })
 
-    // Aggiorna descrizione, um e immagine_url in catalogo_articoli con i dati freschi dal CRM
-    // (il prezzo di acquisto lo aggiorna solo la coda a gruppi, come prima)
-    const { prezzo_acquisto: _nonQui, ...campiDaAggiornare } = campiArticolo
-    void _nonQui
-    if (Object.keys(campiDaAggiornare).length > 0) {
-      const service = createServiceClient()
-      await service
-        .from('catalogo_articoli')
-        .update({ ...campiDaAggiornare, updated_at: new Date().toISOString() })
-        .eq('organization_id', orgId)
-        .eq('codice', codice)
-    }
-
-    revalidatePath('/magazzino/catalogo')
-
-    return {
-      ...priceRow,
-      fetched_at:  new Date().toISOString(),
-      da_cache:    false,
-      descrizione: json.descrizione ?? null,
-      um:          json.um ?? null,
-    }
+  // Aggiorna descrizione, um e immagine_url in catalogo_articoli con i dati freschi dal CRM
+  // (il prezzo di acquisto lo aggiorna solo la coda a gruppi, come prima)
+  const { prezzo_acquisto: _nonQui, ...campiDaAggiornare } = campiArticolo
+  void _nonQui
+  if (Object.keys(campiDaAggiornare).length > 0) {
+    const service = createServiceClient()
+    await service
+      .from('catalogo_articoli')
+      .update({ ...campiDaAggiornare, updated_at: new Date().toISOString() })
+      .eq('organization_id', orgId)
+      .eq('codice', codice)
   }
+
+  revalidatePath('/magazzino/catalogo')
+
+  return { prezzo: {
+    ...priceRow,
+    fetched_at:  new Date().toISOString(),
+    da_cache:    false,
+    descrizione: json.descrizione ?? null,
+    um:          json.um ?? null,
+  } }
 }

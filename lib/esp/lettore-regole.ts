@@ -89,16 +89,19 @@ export async function attendiEsito(
   }
 }
 
-/** Stato di un PC per Impostazioni → Collegamenti. */
-export function statoLettore(segnale: string | null, ora: number): { acceso: boolean; testo: string } {
-  if (!segnale) return { acceso: false, testo: 'mai partito' }
+/** Stato di un PC per Impostazioni → Collegamenti: segnale = vivo, ok = in grado di entrare in Edilsider. */
+export function statoLettore(segnale: string | null, ok: string | null, ora: number): { acceso: boolean; problema: boolean; testo: string } {
+  if (!segnale) return { acceso: false, problema: false, testo: 'mai partito' }
   const ms = ora - Date.parse(segnale)
-  if (ms <= LETTORE_SPENTO_DOPO_MS) return { acceso: true, testo: 'attivo' }
+  if (ms <= LETTORE_SPENTO_DOPO_MS) {
+    const sano = ok != null && ora - Date.parse(ok) <= LETTORE_SPENTO_DOPO_MS
+    return sano ? { acceso: true, problema: false, testo: 'attivo' } : { acceso: true, problema: true, testo: 'acceso, ma non entra in Edilsider' }
+  }
   const min = Math.floor(ms / 60_000)
-  if (min < 60) return { acceso: false, testo: `spento da ${min} min` }
+  if (min < 60) return { acceso: false, problema: false, testo: `spento da ${min} min` }
   const ore = Math.floor(min / 60)
-  if (ore < 48) return { acceso: false, testo: `spento da ${ore} h` }
-  return { acceso: false, testo: `spento da ${Math.floor(ore / 24)} giorni` }
+  if (ore < 48) return { acceso: false, problema: false, testo: `spento da ${ore} h` }
+  return { acceso: false, problema: false, testo: `spento da ${Math.floor(ore / 24)} giorni` }
 }
 
 /**
