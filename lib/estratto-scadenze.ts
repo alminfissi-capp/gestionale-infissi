@@ -132,3 +132,10 @@ export function nomeFileEstratto(f: FiltriEstratto): string {
   const corta = (iso: string) => { const [y, m, d] = iso.split('-'); return `${d}.${m}.${y.slice(2)}` }
   return `Estratto scadenze dal ${corta(f.dal)} al ${corta(f.al)}`
 }
+
+/** Immagine da mostrare: anteprima della prima pagina per i PDF, la foto se e' un'immagine */
+export function immagineAllegato(fotoPath: string | null, anteprimaPath: string | null): string | null {
+  if (anteprimaPath) return anteprimaPath
+  if (fotoPath && !/\.pdf$/i.test(fotoPath)) return fotoPath
+  return null
+}

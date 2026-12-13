@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  filtriInUrl, leggiFiltri, nomeFileEstratto, selezionaRighe, testoFattura, totaliEstratto,
+  filtriInUrl, immagineAllegato, leggiFiltri, nomeFileEstratto, selezionaRighe, testoFattura, totaliEstratto,
   type FiltriEstratto, type RigaEstratto,
 } from '@/lib/estratto-scadenze'
 
@@ -74,4 +74,11 @@ describe('testoFattura', () => {
 
 it('nomeFileEstratto', () => {
   expect(nomeFileEstratto(tutti)).toBe('Estratto scadenze dal 01.01.26 al 31.12.26')
+})
+
+it("immagineAllegato: anteprima del PDF, foto se immagine, niente se PDF senza anteprima", () => {
+  expect(immagineAllegato('a/f.pdf', 'a/f.jpg')).toBe('a/f.jpg')
+  expect(immagineAllegato('a/f.png', null)).toBe('a/f.png')
+  expect(immagineAllegato('a/f.PDF', null)).toBeNull()
+  expect(immagineAllegato(null, null)).toBeNull()
 })
