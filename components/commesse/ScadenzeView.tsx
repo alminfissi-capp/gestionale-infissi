@@ -3,7 +3,7 @@
 import { useState, useMemo, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
-import { Plus, ChevronDown, Trash2, Search } from 'lucide-react'
+import { Plus, ChevronDown, Trash2, Search, FileDown } from 'lucide-react'
 import {
   DndContext,
   closestCenter,
@@ -36,6 +36,7 @@ import { formatEuro } from '@/lib/pricing'
 import VisualizzatoreDocumento from '@/components/ui/VisualizzatoreDocumento'
 import DialogScadenza, { CADENZE } from './DialogScadenza'
 import DialogRicercaScadenze from './DialogRicercaScadenze'
+import DialogEstrattoScadenze from './DialogEstrattoScadenze'
 import RigaScadenza from './RigaScadenza'
 import type { Scadenza, ContoCorrente } from '@/types/commessa'
 import type { RiepilogoCollegamento } from '@/types/fatture-fornitori'
@@ -295,6 +296,7 @@ export default function ScadenzeView({
   // Ricerca nell'anno: la finestra elenca i risultati mentre si digita e il
   // clic su un risultato apre il mese giusto e porta alla riga
   const [ricerca, setRicerca] = useState(false)
+  const [estratto, setEstratto] = useState(false)
   const [evidenziata, setEvidenziata] = useState<string | null>(null)
 
   const vaiAllaScadenza = (s: Scadenza) => {
@@ -388,6 +390,16 @@ export default function ScadenzeView({
         >
           <Search className="h-4 w-4 sm:mr-1.5" />
           <span className="hidden sm:inline">Cerca</span>
+        </Button>
+        <Button
+          variant="outline"
+          size="sm"
+          className="h-8 shrink-0"
+          onClick={() => setEstratto(true)}
+          title="Stampa o esporta un estratto delle scadenze"
+        >
+          <FileDown className="h-4 w-4 sm:mr-1.5" />
+          <span className="hidden sm:inline">Estratto</span>
         </Button>
         <div className="text-base">
           <span className="text-gray-700 font-semibold">Totale: {formatEuro(totali.totale)}</span>
@@ -486,6 +498,8 @@ export default function ScadenzeView({
         })}
       </div>
       </DndContext>
+
+      {estratto && <DialogEstrattoScadenze anno={anno} onChiudi={() => setEstratto(false)} />}
 
       {/* Ricerca a testo libero dentro l'anno. Montata solo da aperta: ogni
           ricerca riparte con la casella vuota */}
