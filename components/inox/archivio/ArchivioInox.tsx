@@ -20,7 +20,8 @@ export interface AzioniArchivio {
   aggiunto: (a: ArticoloInox) => void
   modifica: (id: string, campi: Parameters<typeof modificaArticoloInox>[1]) => Promise<void>
   elimina: (a: ArticoloInox) => Promise<void>
-  aggiornaPrezzo: (id: string) => Promise<boolean>
+  /** avvisa: un messaggio se va male (pulsante della riga); l'aggiornamento di tutti conta gli errori da se' */
+  aggiornaPrezzo: (id: string, avvisa?: boolean) => Promise<boolean>
   inAggiornamento: Set<string>
   impostazioni: (imp: ImpostazioniInox) => Promise<void>
   ricarica: () => Promise<void>
@@ -66,16 +67,18 @@ export default function ArchivioInox() {
       if ('errore' in r) toast.error(r.errore)
       else setDati(d => d && { ...d, articoli: d.articoli.filter(x => x.id !== a.id) })
     },
-    aggiornaPrezzo: async id => {
+    aggiornaPrezzo: async (id, avvisa = false) => {
       setInAggiornamento(s => new Set(s).add(id))
       try {
         // Route e non server action: le action passano una alla volta e bloccherebbero la pagina
         const res = await fetch(`/api/inox/archivio/${id}/prezzo`, { method: 'POST' })
         const r = (await res.json().catch(() => ({ errore: 'Prezzo non aggiornato' }))) as { articolo: ArticoloInox } | { errore: string }
-        if ('errore' in r) return false
+        if ('errore' in r) { if (avvisa) toast.error(r.errore); return false }
         riga(r.articolo)
+        if (avvisa && r.articolo.prezzo_errore) toast.error('ESP non risponde: resta il prezzo di prima')
         return !r.articolo.prezzo_errore
       } catch {
+        if (avvisa) toast.error('Prezzo non aggiornato: controlla la connessione')
         return false
       } finally {
         setInAggiornamento(s => { const n = new Set(s); n.delete(id); return n })
@@ -83,10 +86,10 @@ export default function ArchivioInox() {
     },
     inAggiornamento,
     impostazioni: async imp => {
-      const prima = dati.impostazioni
       setDati(d => d && { ...d, impostazioni: imp })
       const r = await salvaImpostazioniInox(imp)
-      if ('errore' in r) { toast.error(r.errore); setDati(d => d && { ...d, impostazioni: prima }) }
+      // Dopo un errore si rilegge dal server: con due modifiche rapide il valore "di prima" sarebbe vecchio
+      if ('errore' in r) { toast.error(r.errore); await ricarica() }
     },
     ricarica,
   }

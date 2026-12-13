@@ -21,7 +21,11 @@ export function applicaListino(p: ProgettoInox, l: ListinoInox): ProgettoInox {
   const q = E.migrate(p)
   q.prices = { ...E.util.clone(l.prices), over: { ...l.prices.over, ...q.prices.over } }
   q.cut = E.util.clone(l.cut)
-  q.acc = E.util.clone(l.acc)
+  // Gli accessori sono scelti vetrina per vetrina: si aggiornano solo i prezzi (stesso codice, o stessa descrizione)
+  q.acc = q.acc.map(a => {
+    const da = l.acc.find(x => (a.c && x.c === a.c) || (!a.c && !x.c && x.d === a.d)) ?? l.acc.find(x => x.d === a.d)
+    return da && da.p > 0 ? { ...a, p: da.p } : a
+  })
   for (const k of ['A', 'F'] as const) {
     const prezzo = l.vetri[q.glass[k].type]
     if (typeof prezzo === 'number' && Number.isFinite(prezzo)) q.glass[k].p = prezzo
@@ -33,7 +37,7 @@ export function applicaListino(p: ProgettoInox, l: ListinoInox): ProgettoInox {
 
 /** Tipi di vetro da scegliere: quelli del listino (archivio), i tipi gia' usati che mancano, e «Altro» */
 export function tipiVetro(l: ListinoInox, attuali: string[]): string[] {
-  const nomi = Object.keys(l.vetri).filter(n => n !== 'Altro')
+  const nomi = [...new Set([...Object.keys(l.vetri), ...Object.keys(l.spessori ?? {})])].filter(n => n !== 'Altro')
   for (const a of attuali) if (a && a !== 'Altro' && !nomi.includes(a)) nomi.push(a)
   return [...nomi, 'Altro']
 }
@@ -48,6 +52,7 @@ export function nuovaVetrina(l: ListinoInox, nome: string, cliente: string): Pro
   // Il progetto d'esempio del motore ha sei €/m suoi: in una vetrina nuova valgono solo quelli del listino
   const base = E.migrate(E.defaultProject())
   base.prices.over = {}
+  base.acc = E.util.clone(l.acc)
   const p = applicaListino(base, l)
   p.name = nome
   p.cliente = cliente

@@ -43,6 +43,7 @@ export default function TabellaVetri({ articoli, impostazioni, azioni }: {
               <Input key={`d-${a.descrizione}`} className="h-11 text-base" defaultValue={a.descrizione}
                 onBlur={e => { if (e.target.value.trim() && e.target.value !== a.descrizione) void azioni.modifica(a.id, { descrizione: e.target.value }) }} />
               {doppio(a.descrizione.trim()) && <span className="text-xs text-amber-700">Nome ripetuto: vale solo l&apos;ultimo</span>}
+              {a.costo_manuale === null && <span className="block text-xs text-amber-700">Senza prezzo: nelle vetrine resta il €/m² che c&apos;è</span>}
             </label>
             <CampoNumero etichetta="Spessore mm" passo="0.01" nonNegativo vuotoNull valore={a.spessore} onConferma={n => void azioni.modifica(a.id, { spessore: n })} />
             <CampoNumero etichetta="€/m²" passo="0.01" nonNegativo vuotoNull valore={a.costo_manuale} onConferma={n => void azioni.modifica(a.id, { costo_manuale: n })} />

@@ -77,3 +77,32 @@ describe('vetrina nuova', () => {
     expect(nuovaVetrina(l, 'x', 'y').prices.over).toEqual({ '30x30x2|grezzo': 4 })
   })
 })
+
+describe('aggiornare i prezzi non cambia gli accessori scelti', () => {
+  const l = () => ({ ...listinoIniziale(), acc: [
+    { c: 'ACP 5007', d: 'Cerniera', q: 2, m: 'a' as const, p: 15 },
+    { c: '', d: 'Maniglione', q: 1, m: 'p' as const, p: 40 },
+    { c: 'X1', d: 'Senza prezzo', q: 1, m: 'v' as const, p: 0 },
+  ] })
+  it('tiene la lista e le quantità della vetrina, aggiorna solo i prezzi trovati per codice o descrizione', () => {
+    const p = E.defaultProject()
+    p.acc = [
+      { c: 'ACP 5007', d: 'Cerniera vecchia', q: 3, m: 'a', p: 10 },
+      { c: '', d: 'Maniglione', q: 2, m: 'p', p: 30 },
+      { c: 'X1', d: 'Senza prezzo', q: 1, m: 'v', p: 7 },
+      { c: '', d: 'Scritto a mano', q: 1, m: 'v', p: 5 },
+    ]
+    const q = applicaListino(p, l())
+    expect(q.acc.map(a => [a.d, a.q, a.p])).toEqual([['Cerniera vecchia', 3, 15], ['Maniglione', 2, 40], ['Senza prezzo', 1, 7], ['Scritto a mano', 1, 5]])
+  })
+  it('una vetrina nuova parte dagli accessori del listino', () => {
+    expect(nuovaVetrina(l(), 'x', 'y').acc.map(a => a.d)).toEqual(['Cerniera', 'Maniglione', 'Senza prezzo'])
+  })
+  it('un vetro senza prezzo non porta a zero quello della vetrina, ma resta tra i tipi', () => {
+    const lv = { ...listinoIniziale(), vetri: { Prezzato: 50 }, spessori: { Prezzato: 10, Nuovo: 8 } }
+    const p = E.defaultProject()
+    p.glass.A.type = 'Nuovo'; p.glass.A.p = 33
+    expect(applicaListino(p, lv).glass.A.p).toBe(33)
+    expect(tipiVetro(lv, [])).toEqual(['Prezzato', 'Nuovo', 'Altro'])
+  })
+})

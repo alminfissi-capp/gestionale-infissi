@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { articoliDaListino, costoArticolo, impostazioniDaListino, listinoDaArchivio, overDaTenere } from '@/lib/inox/archivio'
+import { articoliDaListino, costoArticolo, collegabileAProfilo, impostazioniDaListino, listinoDaArchivio, overDaTenere } from '@/lib/inox/archivio'
 import { listinoIniziale } from '@/lib/inox/listino'
 import type { ArticoloInox } from '@/types/inox'
 
@@ -57,5 +57,25 @@ describe('overDaTenere', () => {
   })
   it('dopo un aggiornamento interrotto: i valori già uguali al listino nuovo non diventano «scritti a mano»', () => {
     expect(overDaTenere({ 'a|sat': 8 }, { 'a|sat': 9 }, { 'a|sat': 9, 'c|sat': 7 })).toEqual({ 'c|sat': 7 })
+  })
+})
+
+describe('vetri senza prezzo', () => {
+  it('restano tipi scelti (spessore) ma non entrano nei prezzi', () => {
+    const l = listinoDaArchivio(impostazioniDaListino(listinoIniziale()), [
+      { ...base, tipo: 'vetro', descrizione: 'Nuovo', spessore: 8, costo_manuale: null } as ArticoloInox,
+      { ...base, tipo: 'vetro', descrizione: 'Senza nulla', spessore: null, costo_manuale: null } as ArticoloInox,
+    ])
+    expect(l.vetri).toEqual({})
+    expect(l.spessori).toEqual({ Nuovo: 8, 'Senza nulla': 0 })
+  })
+})
+
+describe('collegabileAProfilo', () => {
+  it('solo unità a barra o a metro', () => {
+    expect(collegabileAProfilo('BR')).toBe(true)
+    expect(collegabileAProfilo('ml')).toBe(true)
+    expect(collegabileAProfilo('ACC. PEZZO')).toBe(false)
+    expect(collegabileAProfilo(null)).toBe(false)
   })
 })
