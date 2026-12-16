@@ -17,7 +17,7 @@ import type { Scadenza, CategoriaScadenza } from '@/types/commessa'
 // "bonifico" trovano le righe anche quando il fornitore non li nomina
 const CAT_LABEL: Record<CategoriaScadenza, string> = {
   finanziamento: 'Finanziamento',
-  assegno: 'Assegno / Bonifico',
+  assegno: 'Fornitori',
   utenza: 'Utenza',
   tassa: 'Tassa',
   altro: 'Altro',

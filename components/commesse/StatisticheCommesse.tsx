@@ -28,6 +28,7 @@ import CreditiFiscali from '@/components/commesse/CreditiFiscali'
 import { applicaOrdine, spostaBlocco } from '@/lib/ordine-blocchi'
 import { setOrdineBlocchi } from '@/actions/preferenze'
 import { BLOCCHI_STATISTICHE } from '@/types/statistiche'
+import TabellaDebitiScadenze from './TabellaDebitiScadenze'
 import type { DatiAndamento } from '@/lib/andamento-crediti-debiti'
 import CostiMensili from './CostiMensili'
 import { aggregaCostiMensili, type DatiCostiMensili } from '@/lib/costi-mensili'
@@ -101,7 +102,7 @@ interface Props {
 // crediti sono una fotografia a oggi, il resoconto per cliente comprende tutti
 // i blocchi di quel cliente, e l'andamento storico ha un proprio selettore di
 // periodo.
-const SENZA_ANNO = new Set(['crediti-debiti', 'resoconto-cliente', 'andamento-storico'])
+const SENZA_ANNO = new Set(['crediti-debiti', 'debiti-categoria', 'resoconto-cliente', 'andamento-storico'])
 
 export default function StatisticheCommesse({ dati, datiAndamento, datiCosti, oggi, fidoUtilizzato, ordineIniziale }: Props) {
   const router = useRouter()
@@ -180,6 +181,7 @@ export default function StatisticheCommesse({ dati, datiAndamento, datiCosti, og
   }
 
   const contenuti: Record<string, React.ReactNode> = {
+    'debiti-categoria': <TabellaDebitiScadenze scadenze={scadenze} oggi={oggi} />,
     'andamento-commesse': (
       <>
         <ResponsiveContainer width="100%" height={300}>
@@ -670,6 +672,11 @@ export default function StatisticheCommesse({ dati, datiAndamento, datiCosti, og
     ),
   }
   const sottotitoli: Record<string, React.ReactNode> = {
+    'debiti-categoria': (
+      <p className="text-xs text-gray-500">
+        Scadenze non pagate alla data odierna: con data (scadute = data passata) e da programmare (senza data). Annullate escluse.
+      </p>
+    ),
     'incassi-pagamenti': (
       <p className="text-xs text-gray-500">
         Acconti incassati, scadenze pagate e stipendi versati, sul mese della rispettiva data

@@ -7,7 +7,7 @@ import type { StatoPagamento, TipoFatturaFornitore } from '@/types/fatture-forni
 export const CATEGORIE_SCADENZA: CategoriaScadenza[] = ['finanziamento', 'assegno', 'utenza', 'tassa', 'altro']
 
 export const ETICHETTA_CATEGORIA: Record<CategoriaScadenza, string> = {
-  finanziamento: 'Finanziamento', assegno: 'Assegno / Bonifico', utenza: 'Utenza', tassa: 'Tassa', altro: 'Altro',
+  finanziamento: 'Finanziamento', assegno: 'Fornitori', utenza: 'Utenza', tassa: 'Tassa', altro: 'Altro',
 }
 
 export type StatoRigaEstratto = 'pagata' | 'da_pagare' | 'annullata'
