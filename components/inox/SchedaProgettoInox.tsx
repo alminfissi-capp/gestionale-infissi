@@ -17,6 +17,7 @@ import {
 } from '@/actions/inox'
 import type { ProfiloCalcoloFp } from '@/actions/calcolo-fp'
 import { barreVetrina, calcolaVetrina, descrizioneSchema, prezzoUnitarioRiga } from '@/lib/inox/costi'
+import { vetrineBloccate } from '@/lib/inox/disponibili'
 import RiepilogoCosti from '@/components/rilievo-fp/RiepilogoCosti'
 import { nomeCliente } from '@/lib/inox/cliente'
 import { InoxEngine as E } from '@/lib/inox/motore'
@@ -36,9 +37,11 @@ export interface PropsSchedaProgetto {
   profilo: ProfiloCalcolo | null
   /** Pulsanti in piu' (trasferimento, documenti officina) */
   azioni?: React.ReactNode
+  /** Profili dell'archivio («tubo|finitura»); null = non letti, niente avviso di blocco */
+  disponibili?: string[] | null
 }
 
-export default function SchedaProgettoInox({ progetto, vetrine, profili, profilo, azioni }: PropsSchedaProgetto) {
+export default function SchedaProgettoInox({ progetto, vetrine, profili, profilo, azioni, disponibili = null }: PropsSchedaProgetto) {
   const router = useRouter()
   // Tornando dall'editor (anche col tasto Indietro del browser) i prezzi si rileggono dal server
   useEffect(() => { router.refresh() }, [router])
@@ -73,6 +76,8 @@ export default function SchedaProgettoInox({ progetto, vetrine, profili, profilo
     return [{ quantita: v.quantita, larghezza: p.frame.L, altezza: p.frame.H, calcolo: c.voce }]
   }), [vetrine, calcoli])
   // Barre del progetto: ogni vetrina per la sua quantita' (barre ottimizzate vetrina per vetrina)
+  // Vetrine che non passano al preventivo finche' i tubi non sono sistemati (stesso controllo del server)
+  const bloccate = useMemo(() => (disponibili ? vetrineBloccate(vetrine, new Set(disponibili)) : new Map<string, string>()), [vetrine, disponibili])
   const barre = useMemo(() => barreVetrina(...vetrine.flatMap(v => { const c = calcoli.get(v.id); return c ? Array<typeof c.calc>(v.quantita).fill(c.calc) : [] })), [vetrine, calcoli])
   const unitario = (id: string) => prezzoUnitarioRiga(calcoli.get(id)?.voce.prezzo.imponibile ?? 0)
   const totale = vetrine.reduce((s, v) => s + unitario(v.id) * v.quantita, 0)
@@ -153,6 +158,7 @@ export default function SchedaProgettoInox({ progetto, vetrine, profili, profilo
                 <div className="min-w-0">
                   <p className="truncate font-semibold">{v.posizione || `Vetrina ${p.frame.L}×${p.frame.H}`}{v.materiale === 'ferro' && <span className="ml-2 rounded bg-slate-200 px-1.5 py-0.5 text-xs font-medium">ferro</span>}</p>
                   <p className="truncate text-sm text-muted-foreground">{descrizioneSchema(p)} · {p.frame.L}×{p.frame.H} · q.tà {v.quantita}</p>
+                  {bloccate.has(v.id) && <p className="truncate text-xs font-medium text-destructive" title={bloccate.get(v.id)}>Bloccata per il preventivo: sistema {bloccate.get(v.id)}</p>}
                   {c && c.voce.avvisi.length > 0 && <p className="truncate text-xs text-amber-700">Da controllare: {c.voce.avvisi.length === 1 ? c.voce.avvisi[0] : `${c.voce.avvisi.length} avvisi`}</p>}
                 </div>
               </Link>

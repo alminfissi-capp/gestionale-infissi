@@ -1,7 +1,7 @@
 // Archivio inox → listino: progetti, editor e calcolo continuano a usare ListinoInox, che ora si
 // costruisce dall'archivio (profili, accessori, vetri) piu' le impostazioni dell'organizzazione
 // (€/kg, guarnizione, taglio barre). Spec 2026-12-13. Puro, senza Supabase.
-import { InoxEngine as E, type PrezziProgetto } from '@/lib/inox/motore'
+import { InoxEngine as E, type Finitura, type PrezziProgetto } from '@/lib/inox/motore'
 import { costoAlMetro } from '@/lib/inox/esp'
 import { eFinitura } from '@/lib/inox/finiture'
 import type { ArticoloInox, ListinoInox } from '@/types/inox'
@@ -86,7 +86,7 @@ export function articoliDaListino(l: ListinoInox): Omit<ArticoloInox, 'id'>[] {
   for (const [chiave, costo] of Object.entries(l.prices.over)) {
     const [tubo, fin] = chiave.split('|')
     if (!(tubo in E.CAT) || !eFinitura(fin)) continue
-    out.push({ ...vuoto('profilo', out.length), tubo, finitura: fin, descrizione: `${E.util.kname(tubo)} ${E.util.finName(fin)}`, costo_manuale: costo })
+    out.push({ ...vuoto('profilo', out.length), tubo, finitura: fin, descrizione: descrizioneProfilo(tubo, fin), costo_manuale: costo })
   }
   l.acc.forEach((a, i) => out.push({ ...vuoto('accessorio', i), codice: a.c || null, descrizione: a.d, q: a.q, m: a.m, costo_manuale: a.p }))
   Object.entries(l.vetri).forEach(([nome, prezzo], i) => {
@@ -108,3 +108,6 @@ export function overDaTenere(vecchioListino: Record<string, number>, nuovoListin
 export function collegabileAProfilo(um: string | null): boolean {
   return costoAlMetro(1, um, null) !== null
 }
+
+/** Descrizione proposta per un profilo: «40x20x2.L lucido» */
+export const descrizioneProfilo = (tubo: string, f: Finitura) => `${E.util.ktag(tubo, f)} ${E.util.finName(f)}`

@@ -30,3 +30,15 @@ describe('tubiDaSistemare', () => {
     expect(tubiDaSistemare(p, tuttiDisponibili(p))).toEqual([{ etichetta: '40x40x2.L', motivo: 'senza prezzo' }])
   })
 })
+
+describe('vetrineBloccate', () => {
+  it('per ogni vetrina con tubi da sistemare: id e testo', async () => {
+    const { vetrineBloccate } = await import('@/lib/inox/disponibili')
+    const p = E.migrate(E.defaultProject())
+    const d = tuttiDisponibili(p); d.delete('40x40x2|sat')
+    const m = vetrineBloccate([{ id: 'a', progetto: p }, { id: 'b', progetto: E.defaultProject() }], d)
+    expect(m.get('a')).toBe('40x40x2.S (non in archivio)')
+    expect(m.has('b')).toBe(true) // il progetto d'esempio ha lo stesso tubo
+    expect(vetrineBloccate([{ id: 'c', progetto: p }], tuttiDisponibili(p)).size).toBe(0)
+  })
+})

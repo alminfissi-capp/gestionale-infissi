@@ -43,7 +43,7 @@ describe('calcolaVetrina', () => {
   it('righe dei materiali per gruppo', () => {
     const r = calcolaVetrina(E.defaultProject(), null, profilo)
     const profili = r.voce.righe.filter(x => x.gruppo === 'profili')
-    expect(profili.some(x => x.codice === '40x40x2|sat' && x.unita === 'm')).toBe(true)
+    expect(profili.some(x => x.codice === '40x40x2.S' && x.unita === 'm')).toBe(true)
     expect(r.voce.righe.some(x => x.codice === 'GUARNIZIONE' && x.gruppo === 'accessori')).toBe(true)
     expect(r.voce.righe.some(x => x.gruppo === 'vetri' && x.unita === 'm²')).toBe(true)
     // l'accessorio "da definire" a prezzo 0 ma quantita' 1 resta; nessuna riga vuota

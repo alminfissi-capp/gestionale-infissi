@@ -9,11 +9,11 @@ import { requireAccesso } from '@/lib/permessi'
 import { selectAll } from '@/lib/supabase/paginate'
 import { intervalloPagina } from '@/lib/paginazione'
 import { prossimoOrdine } from '@/lib/inox/campi'
-import { filtroRicercaEsp, leggiTubolare, prezzoEspValido, proposteTubi, validaNuovoCodice, type UnitaNuovoCodice } from '@/lib/inox/esp'
+import { codiceDelMateriale, filtroRicercaEsp, leggiTubolare, prezzoEspValido, proposteTubi, validaNuovoCodice, type UnitaNuovoCodice } from '@/lib/inox/esp'
 import { COLONNE_ARTICOLO, caricaArchivio, conPrezziCatalogo, puoScrivereRilievo, rigaArticolo, salvaImpostazioni } from '@/lib/inox/archivio-db'
-import { collegabileAProfilo, collegabileAVetro, idEdilsider, urlFotoMagazzino, type ImpostazioniInox } from '@/lib/inox/archivio'
+import { collegabileAProfilo, descrizioneProfilo, collegabileAVetro, idEdilsider, urlFotoMagazzino, type ImpostazioniInox } from '@/lib/inox/archivio'
 import { getPrezzoLive } from '@/actions/magazzino'
-import { eFinitura, FINITURE, materialeDi, misureDi, type Materiale } from '@/lib/inox/finiture'
+import { eFinitura, FINITURE, materialeDi, misureDi, nomeFinitura, nomeMateriale, type Materiale } from '@/lib/inox/finiture'
 import { InoxEngine as E, type Finitura, type ModoAccessorio } from '@/lib/inox/motore'
 import type { ArticoloInox, TipoArticoloInox } from '@/types/inox'
 
@@ -116,7 +116,7 @@ export async function aggiungiArticoloInox(a: {
       ...(a.tipo === 'profilo' ? { tubo: a.tubo, finitura: a.finitura } : {}),
       ...(a.tipo === 'accessorio' ? { q: 1, m: 'v' } : {}),
     }
-    if (a.tipo === 'profilo' && !riga.descrizione) riga.descrizione = `${E.util.kname(a.tubo!)} ${E.util.finName(a.finitura!)}`
+    if (a.tipo === 'profilo' && !riga.descrizione) riga.descrizione = descrizioneProfilo(a.tubo!, a.finitura!)
     const { data, error } = await supabase.from('inox_articoli').insert(riga).select('id').single()
     if (error && /duplicate key/i.test(error.message)) throw new Error('Questo tubo con questa finitura è già in archivio')
     controlla(error)
@@ -251,6 +251,9 @@ export async function collegaCodiceInox(id: string, codice: string): Esito<{ art
     const prima = await leggiArticolo(supabase, orgId, id)
     if (prima.tipo === 'profilo' && !collegabileAProfilo(c.um)) {
       throw new Error(`${c.codice} è venduto a ${c.um ?? 'unità sconosciuta'}: a un profilo serve un codice a barra o a metro`)
+    }
+    if (prima.tipo === 'profilo' && prima.finitura && !codiceDelMateriale(c.descrizione, prima.finitura)) {
+      throw new Error(`${c.codice} è un tubo di un altro materiale: a un profilo ${nomeFinitura(prima.finitura)} serve un tubo ${nomeMateriale(materialeDi(prima.finitura))}`)
     }
     if (prima.tipo === 'vetro' && !collegabileAVetro(c.um)) {
       throw new Error(`${c.codice} è venduto a ${c.um ?? 'unità sconosciuta'}: a un vetro serve un codice venduto a m²`)

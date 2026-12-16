@@ -76,3 +76,17 @@ describe('materiale e finiture nuove', () => {
     expect(finituraGenerale(p)).toBe('zincato')
   })
 })
+
+describe('finituraGenerale col materiale', () => {
+  it('vetrina senza tubi: la prima finitura del materiale', () => {
+    const p = E.migrate(E.defaultProject())
+    for (const n of Object.values(p.nodes)) n.items = []
+    expect(finituraGenerale(p)).toBe('sat')
+    expect(finituraGenerale(p, 'ferro')).toBe('nero')
+  })
+  it('con tubi il materiale non conta', () => {
+    const p = E.migrate(E.defaultProject())
+    applicaFinitura(p, 'zincato')
+    expect(finituraGenerale(p, 'ferro')).toBe('zincato')
+  })
+})

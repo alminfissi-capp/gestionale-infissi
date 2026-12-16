@@ -37,7 +37,7 @@ export default function FaseProgettazione({ v, avvisi, elenco }: { v: Vetrina; a
   const onVista = (vista: Vista) => setViste(x => ({ ...x, [node]: vista }))
   const [nuovo, setNuovo] = useState<{ role: Ruolo; prof: Profilo | null }>({ role: E.NODES[node].roles[0], prof: null })
   // Tubo nuovo: quello scelto, altrimenti il primo dell'archivio nella finitura generale (o il primo del materiale)
-  const generale = finituraGenerale(p)
+  const generale = finituraGenerale(p, v.materiale)
   const voci = vociProfili(elenco, v.materiale)
   const profNuovo: Profilo | null = (nuovo.prof && elenco.has(`${nuovo.prof.k}|${nuovo.prof.f}`) && materialeDi(nuovo.prof.f) === v.materiale ? nuovo.prof : null)
     ?? voci.find(x => x.f === generale && x.k === '20x20x1.5') ?? voci.find(x => x.f === generale) ?? voci[0] ?? null

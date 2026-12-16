@@ -130,3 +130,11 @@ describe('profiliDisponibili e listino a 5 finiture', () => {
     expect(articoliDaListino(l).filter(a => a.tipo === 'profilo').map(a => a.finitura)).toEqual(['lucido'])
   })
 })
+
+describe('descrizioneProfilo', () => {
+  it('sigla e nome della finitura', async () => {
+    const { descrizioneProfilo } = await import('@/lib/inox/archivio')
+    expect(descrizioneProfilo('40x20x2', 'lucido')).toBe('40x20x2.L lucido')
+    expect(descrizioneProfilo('50x10x1.5', 'nero')).toBe('50x10x1,5.N nero')
+  })
+})
