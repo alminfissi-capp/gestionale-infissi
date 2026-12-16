@@ -28,3 +28,29 @@ describe('riepilogoScadenze', () => {
     expect(riepilogoScadenze([], '2026-12-16')).toEqual({ programmate: { importo: 0, n: 0 }, scadute: { importo: 0, n: 0 }, daProgrammare: { importo: 0, n: 0 }, totale: 0 })
   })
 })
+
+describe('scadenzePerCategoria', () => {
+  it('una riga per categoria nell’ordine Fornitori, Finanziamenti, Utenze, Tasse, Altro; totale in fondo', async () => {
+    const { scadenzePerCategoria, NOMI_CATEGORIA } = await import('@/lib/riepilogo-scadenze')
+    const c = (categoria: string, data_scadenza: string | null, importo: number, pagato = false) => ({ categoria, data_scadenza, importo, pagato, annullata: false })
+    const t = scadenzePerCategoria([
+      c('finanziamento', '2027-01-01', 1000),
+      c('assegno', '2026-12-01', 200),
+      c('assegno', null, 50),
+      c('utenza', '2027-02-01', 30),
+      c('tassa', '2026-01-01', 99, true),
+      c('sconosciuta', null, 5),
+    ], '2026-12-16')
+    expect(t.righe.map(r => r.categoria)).toEqual(['assegno', 'finanziamento', 'utenza', 'tassa', 'altro'])
+    expect(NOMI_CATEGORIA.assegno).toBe('Fornitori')
+    const forn = t.righe[0]
+    expect(forn.programmate).toEqual({ importo: 200, n: 1 })
+    expect(forn.scadute).toEqual({ importo: 200, n: 1 })
+    expect(forn.daProgrammare).toEqual({ importo: 50, n: 1 })
+    expect(forn.totale).toBe(250)
+    expect(t.righe[3].totale).toBe(0)
+    expect(t.righe[4].daProgrammare).toEqual({ importo: 5, n: 1 }) // categoria ignota → Altro
+    expect(t.totale.totale).toBe(1285)
+    expect(t.totale.programmate.n).toBe(3)
+  })
+})

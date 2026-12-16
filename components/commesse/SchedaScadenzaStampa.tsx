@@ -10,7 +10,7 @@ import type { Settings } from '@/types/impostazioni'
 
 const CATEGORIE: Record<CategoriaScadenza, string> = {
   finanziamento: 'Finanziamento',
-  assegno: 'Assegno',
+  assegno: 'Fornitori',
   utenza: 'Utenza',
   tassa: 'Tassa / Contributo',
   altro: 'Altro',

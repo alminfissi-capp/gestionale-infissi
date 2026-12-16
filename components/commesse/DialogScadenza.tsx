@@ -52,7 +52,7 @@ type FormState = {
 
 const CATEGORIE: { value: CategoriaScadenza; label: string; icon: typeof Landmark }[] = [
   { value: 'finanziamento', label: 'Finanziamento', icon: Landmark },
-  { value: 'assegno', label: 'Assegno / Bonifico', icon: ReceiptText },
+  { value: 'assegno', label: 'Fornitori', icon: ReceiptText },
   { value: 'utenza', label: 'Utenza', icon: Zap },
   { value: 'tassa', label: 'Tassa / Contributo', icon: Scale },
   { value: 'altro', label: 'Altro', icon: CircleDashed },
