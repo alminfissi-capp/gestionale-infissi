@@ -6,6 +6,10 @@ import { getGruppoDaProgrammare } from '@/actions/scadenze'
 import { createClient } from '@/lib/supabase/server'
 import { getOrgId } from '@/lib/auth'
 import GruppiCommesse from '@/components/commesse/GruppiCommesse'
+import RiepilogoDebitiScadenze from '@/components/commesse/RiepilogoDebitiScadenze'
+import { selectAll } from '@/lib/supabase/paginate'
+import { riepilogoScadenze } from '@/lib/riepilogo-scadenze'
+import { oggiRoma } from '@/lib/fic/stato-pagamento'
 import type { GruppoConStats } from '@/components/commesse/GruppiCommesse'
 
 export default async function CommessePage({
@@ -23,7 +27,7 @@ export default async function CommessePage({
 
   // Il blocco "Da programmare" e' di sistema: se manca lo si crea qui, cosi'
   // c'e' sempre un posto dove mettere le scadenze ancora senza data
-  await getGruppoDaProgrammare()
+  const daProgrammare = await getGruppoDaProgrammare()
   const gruppi = await getGruppiCommesse()
 
   // Statistiche aggregate: una sola query, raggruppamento in JS
@@ -38,13 +42,19 @@ export default async function CommessePage({
       .from('acconti_commessa')
       .select('commessa_id, importo')
       .eq('organization_id', orgId),
-    supabase
-      .from('scadenze')
-      .select('gruppo_id, importo, pagato')
-      .eq('organization_id', orgId)
-      // Le scadenze annullate restano in elenco ma non entrano in nessun totale
-      .eq('annullata', false),
+    // Tutte le righe (PostgREST ne darebbe al massimo 1000): servono anche al riepilogo dei debiti
+    selectAll<{ gruppo_id: string | null; importo: number; pagato: boolean; data_scadenza: string | null }>((da, a) =>
+      supabase
+        .from('scadenze')
+        .select('id, gruppo_id, importo, pagato, data_scadenza')
+        .eq('organization_id', orgId)
+        // Le scadenze annullate restano in elenco ma non entrano in nessun totale
+        .eq('annullata', false)
+        .order('id')
+        .range(da, a),
+    ).then(data => ({ data })),
   ])
+  const riepilogo = riepilogoScadenze((scadenzeRaw ?? []).map(r => ({ ...r, annullata: false })), oggiRoma())
 
   const statsMap = new Map<string, { count: number; totale: number }>()
   for (const r of statsRaw ?? []) {
@@ -107,6 +117,7 @@ export default async function CommessePage({
           Grafici e statistiche
         </Link>
       </div>
+      <RiepilogoDebitiScadenze r={riepilogo} daProgrammareId={daProgrammare.id} />
       <GruppiCommesse gruppi={gruppiConStats} calcoli={calcoli} />
     </div>
   )
