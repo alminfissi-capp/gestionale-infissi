@@ -3,17 +3,17 @@
 // Materiale e finitura generale dei tubi (Fase 1). Una vetrina e' tutta inox o tutta ferro; dentro il materiale
 // la finitura generale vale per tutti i tubi, poi in Progettazione si cambia tubo per tubo. La finitura non e'
 // salvata: si ricava dai tubi. Spec 2026-12-13 materiali e finiture.
-import { applicaFinitura, finituraGenerale, tubiConFinitura, tuttiCon } from '@/lib/inox/finitura'
+import { applicaFinitura, finituraGenerale, tubiConFinitura, tubiUsati, tuttiCon } from '@/lib/inox/finitura'
 import { etichettaTubo, finitureDi, nomeFinitura, nomeMateriale, type Finitura, type Materiale } from '@/lib/inox/finiture'
-import { InoxEngine as E, type ProgettoInox } from '@/lib/inox/motore'
+import type { ProgettoInox } from '@/lib/inox/motore'
 import type { Vetrina } from './useVetrina'
 
 /** Tubi che con la finitura f non sarebbero in archivio (restano, ma vanno sistemati) */
 const fuoriArchivio = (p: ProgettoInox, f: Finitura, elenco: Set<string>) =>
-  [...new Set(Object.values(p.nodes).flatMap(n => n.items.map(i => i.k)).filter(k => !elenco.has(`${k}|${f}`)))].map(k => etichettaTubo(k, f))
+  [...new Set(tubiUsati(p).map(i => i.k).filter(k => !elenco.has(`${k}|${f}`)))].map(k => etichettaTubo(k, f))
 
 export default function FinituraGenerale({ v, elenco }: { v: Vetrina; elenco: Set<string> }) {
-  const attuale = finituraGenerale(v.p)
+  const attuale = finituraGenerale(v.p, v.materiale)
   const finiture = finitureDi(v.materiale)
 
   const avvisaFuori = (f: Finitura) => {
@@ -23,8 +23,7 @@ export default function FinituraGenerale({ v, elenco }: { v: Vetrina; elenco: Se
   const scegli = (f: Finitura) => {
     if (tuttiCon(v.p, f)) return
     if (attuale === 'miste') {
-      const altri = E.util.clone(v.p)
-      const n = Object.values(altri.nodes).flatMap(x => x.items).filter(i => i.fin !== f).length
+      const n = tubiUsati(v.p).filter(i => i.fin !== f).length
       if (!confirm(`${n} ${n === 1 ? 'tubo ha' : 'tubi hanno'} un'altra finitura: li rendo tutti ${nomeFinitura(f)}?`)) return
     }
     if (!avvisaFuori(f)) return

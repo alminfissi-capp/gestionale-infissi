@@ -113,3 +113,9 @@ export function prezzoEspValido(p: { prezzo: number | null; da_cache: boolean; f
   if (!p || typeof p.prezzo !== 'number' || !Number.isFinite(p.prezzo) || p.prezzo <= 0) return false
   return !(p.da_cache && ora - new Date(p.fetched_at).getTime() >= TTL_PREZZO_ESP_MS)
 }
+
+/** Un codice ESP di tubo va su un profilo dello stesso materiale; se la descrizione non si legge non si blocca */
+export function codiceDelMateriale(descrizione: string, finituraProfilo: Finitura): boolean {
+  const t = leggiTubolare(descrizione)
+  return !t || materialeDi(t.finitura) === materialeDi(finituraProfilo)
+}

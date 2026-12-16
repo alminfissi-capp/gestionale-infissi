@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { costoAlMetro, filtroRicercaEsp, prezzoEspValido, leggiTubolare, proposteTubi, tuboDelMotore } from '@/lib/inox/esp'
-import { validaNuovoCodice } from '@/lib/inox/esp'
+import { codiceDelMateriale, validaNuovoCodice } from '@/lib/inox/esp'
 
 describe('leggiTubolare', () => {
   it('quadro grezzo e rettangolo satinato con virgola', () => {
@@ -123,5 +123,27 @@ describe('tubolari di ferro e inox lucido', () => {
     ]
     expect(proposteTubi(catalogo, [], 'ferro').map(p => `${p.tubo}|${p.finitura}`)).toEqual(['40x40x2|nero'])
     expect(proposteTubi(catalogo, [], 'inox').map(p => `${p.tubo}|${p.finitura}`)).toEqual(['40x40x2|sat'])
+  })
+})
+
+describe('descrizioni reali ESP del ferro (reparto 2)', () => {
+  it('nero/zincato con trattini, punto attaccato, grado prima del colore', () => {
+    expect(leggiTubolare('TUBOLARE RETTANGOLO 40X20X2 MM. NERO - S235J2H - LUNGHEZZA 6000 MM.')).toMatchObject({ a: 40, b: 20, s: 2, finitura: 'nero' })
+    expect(leggiTubolare('TUBOLARE QUADRO 30X30X1,5MM. ZINCATO DX51D+Z LUNGHEZZA 6000MM.')).toMatchObject({ a: 30, b: 30, s: 1.5, finitura: 'zincato' })
+    expect(leggiTubolare('TUBOLARE RETTANGOLO 40X20X2MM.NERO S235J2H LUNGHEZZA 6000MM.')).toMatchObject({ finitura: 'nero' })
+    expect(leggiTubolare('TUBOLARE QUADRO 40X40X3MM. S235J2 NERO LUNGHEZZA 6000MM.')).toMatchObject({ a: 40, s: 3, finitura: 'nero' })
+  })
+  it('corten e tondi: nessuna lettura', () => {
+    expect(leggiTubolare('TUBOLARE RETTANGOLO ACCIAIO CORTEN 40X20X2MM.S355JOWPH LUNGHEZZA 6000MM.')).toBeNull()
+  })
+})
+
+describe('codiceDelMateriale', () => {
+  it('un tubo ESP di ferro non va su un profilo inox e viceversa; descrizione illeggibile = va bene', () => {
+    expect(codiceDelMateriale('TUBOLARE QUADRO 40X40X2MM. NERO S235J2H LUNGHEZZA 6000MM.', 'sat')).toBe(false)
+    expect(codiceDelMateriale('TUBOLARE QUADRO 40X40X2MM. NERO S235J2H LUNGHEZZA 6000MM.', 'zincato')).toBe(true)
+    expect(codiceDelMateriale('TUBOLARE QUADRO INOX AISI 304 SATINATO 40X40X2MM. LUNGHEZZA 6000MM.', 'nero')).toBe(false)
+    expect(codiceDelMateriale('TUBOLARE QUADRO INOX AISI 304 LUCIDO 40X40X2MM. LUNGHEZZA 6000MM.', 'grezzo')).toBe(true)
+    expect(codiceDelMateriale('Tubo speciale fornitore X', 'nero')).toBe(true)
   })
 })

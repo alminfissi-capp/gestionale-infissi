@@ -1,6 +1,7 @@
 // Finitura generale dei tubi della vetrina (Fase 1): non e' un dato salvato, si ricava dai tubi dei
 // nodi usati dal disegno. Cambiarla mette la stessa finitura a tutti i tubi. Puro.
 import { InoxEngine as E, type Finitura, type NodoId, type ProgettoInox } from '@/lib/inox/motore'
+import { finitureDi, type Materiale } from '@/lib/inox/finiture'
 
 export type FinituraGenerale = Finitura | 'miste'
 
@@ -29,10 +30,11 @@ export function tuttiCon(p: ProgettoInox, f: Finitura): boolean {
   return Object.values(p.nodes).every(n => n.items.every(i => i.fin === f))
 }
 
-export function finituraGenerale(p: ProgettoInox): FinituraGenerale {
+/** Vetrina senza tubi: la prima finitura del suo materiale */
+export function finituraGenerale(p: ProgettoInox, materiale: Materiale = 'inox'): FinituraGenerale {
   const fin = new Set(tubiUsati(p).map(i => i.fin))
   if (fin.size > 1) return 'miste'
-  return [...fin][0] ?? 'sat'
+  return [...fin][0] ?? finitureDi(materiale)[0]
 }
 
 export function tubiConFinitura(p: ProgettoInox, f: Finitura): number {

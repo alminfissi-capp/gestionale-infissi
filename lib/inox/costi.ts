@@ -26,7 +26,7 @@ export function profiloConPercentuali(base: ProfiloCalcolo, percentuali: Percent
 function righeMateriali(c: CalcInox): RigaMateriale[] {
   const { ktag } = E.util
   const righe: RigaMateriale[] = [
-    ...c.prof.map(x => ({ gruppo: 'profili' as const, codice: `${x.k}|${x.f}`, descrizione: `Tubo ${ktag(x.k, x.f)}`, quantita: x.m, unita: 'm', costo: x.cost })),
+    ...c.prof.map(x => ({ gruppo: 'profili' as const, codice: ktag(x.k, x.f), descrizione: `Tubo ${ktag(x.k, x.f)}`, quantita: x.m, unita: 'm', costo: x.cost })),
     ...c.glass.list.map(g => ({ gruppo: 'vetri' as const, codice: g.type, descrizione: `Vetro ${g.type} ${Math.round(g.w)}×${Math.round(g.h)} (${g.kind === 'A' ? 'anta' : 'fisso'})`, quantita: g.a * g.q, unita: 'm²', costo: g.cost })),
     { gruppo: 'accessori', codice: 'GUARNIZIONE', descrizione: 'Guarnizione vetri', quantita: c.gask.m, unita: 'm', costo: c.gask.cost },
     ...c.acc.map(a => ({ gruppo: 'accessori' as const, codice: a.c, descrizione: a.d, quantita: a.qt, unita: 'pz', costo: a.tot })),
@@ -65,10 +65,10 @@ export function tipologiaRiga(progetto: ProgettoInox, materiale: 'inox' | 'ferro
   return `${materiale === 'ferro' ? 'Vetrina in ferro' : 'Vetrina inox'} ${descrizioneSchema(progetto)} ${Math.round(progetto.frame.L)}x${Math.round(progetto.frame.H)}`
 }
 
-/** Barre intere per codice profilo ("40x40x2|sat"), sommate su una o piu' vetrine: per RiepilogoCosti */
+/** Barre intere per codice profilo ("40x40x2.S", come le righe dei materiali), sommate su una o piu' vetrine: per RiepilogoCosti */
 export function barreVetrina(...calcoli: CalcInox[]): { codice: string; barre: number }[] {
   const m = new Map<string, number>()
-  for (const c of calcoli) for (const o of c.prof) m.set(`${o.k}|${o.f}`, (m.get(`${o.k}|${o.f}`) ?? 0) + o.bars.length)
+  for (const c of calcoli) for (const o of c.prof) { const k = E.util.ktag(o.k, o.f); m.set(k, (m.get(k) ?? 0) + o.bars.length) }
   return [...m].map(([codice, barre]) => ({ codice, barre }))
 }
 

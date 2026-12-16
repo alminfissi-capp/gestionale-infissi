@@ -9,7 +9,7 @@ import { salvaVetrina } from '@/actions/inox'
 import { creaCodaSalvataggio } from '@/lib/inox/coda-salvataggio'
 import { InoxEngine as E, type ProgettoInox } from '@/lib/inox/motore'
 import type { MinutiFasi } from '@/types/inox'
-import { applicaFinitura } from '@/lib/inox/finitura'
+import { cambiaMateriale as cambiaMaterialeProgetto } from '@/lib/inox/finitura'
 import type { Finitura, Materiale } from '@/lib/inox/finiture'
 
 const STORIA_MAX = 100
@@ -72,7 +72,7 @@ export function useVetrina(iniziale: { id: string; progetto: unknown; minuti: Pa
   const setQuantita = useCallback((n: number) => { setQuantitaStato(n); toccato() }, [toccato])
   /** Cambio di materiale: ogni tubo prende la finitura di arrivo; la cronologia riparte (Annulla non mescola i materiali) */
   const cambiaMateriale = useCallback((m: Materiale, arrivo: Finitura) => {
-    setStoria(s => { const q = E.util.clone(s.p); applicaFinitura(q, arrivo); return { p: q, indietro: [], avanti: [] } })
+    setStoria(s => { const q = E.util.clone(s.p); cambiaMaterialeProgetto(q, arrivo); return { p: q, indietro: [], avanti: [] } })
     setMaterialeStato(m)
     toccato()
   }, [toccato])
