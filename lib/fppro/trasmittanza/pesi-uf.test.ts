@@ -54,4 +54,17 @@ describe('areePerBordo: Af diviso come FP PRO', () => {
     if (!Array.isArray(r)) throw new Error(r.bloccato)
     expect(r[4]).toBeCloseTo(3 * r[3], 6)
   })
+  it('voce 13 (due ante + traverso + vasistas): riporto che finisce contro il traverso, non verificato: bloccato', () => {
+    const luci = [{ x0: 91.3, y0: 91.3, x1: 1228.45, y1: 1713 }, { x0: 1371.55, y0: 91.3, x1: 2508.7, y1: 1713 }, { x0: 91.3, y0: 1887, x1: 2508.7, y1: 2208.7 }]
+    const bordi: BordoLati[] = [
+      ...lati4(0).filter(b => b.lati[0].lato !== 'destra' && b.lati[0].lato !== 'alto'),
+      ...lati4(1).filter(b => b.lati[0].lato !== 'sinistra' && b.lati[0].lato !== 'alto'),
+      ...lati4(2).filter(b => b.lati[0].lato !== 'basso'),
+      { lati: [{ campo: 0, lato: 'destra' }, { campo: 1, lato: 'sinistra' }], lunghezza: 1621.7 },
+      { lati: [{ campo: 0, lato: 'alto' }, { campo: 2, lato: 'basso' }], lunghezza: 1137.15 },
+      { lati: [{ campo: 1, lato: 'alto' }, { campo: 2, lato: 'basso' }], lunghezza: 1137.15 },
+    ]
+    const r = areePerBordo(2600, 2300, luci, bordi)
+    expect('bloccato' in r && r.bloccato).toContain('non ancora verificat')
+  })
 })

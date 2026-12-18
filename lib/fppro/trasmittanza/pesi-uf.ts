@@ -8,7 +8,8 @@
  *   divide in quattro trapezi con le diagonali dagli angoli della luce agli angoli della cella, e ogni
  *   trapezio va alla sezione di quel lato.
  * Su una voce con due ante e vasistas sopra (105-2024 voce 13) la regola da' 1,62988 contro 1,627287
- * di FP PRO: li' c'e' qualcosa che non si e' ancora capito (la Uw arrotondata torna lo stesso).
+ * di FP PRO: quando una striscia finisce contro un'altra (riporto contro traverso) FP fa altro, non
+ * ancora capito. Quel caso si blocca finche' non e' verificato.
  */
 import type { Lato } from '../calcolo/geometria'
 
@@ -65,6 +66,8 @@ export function areePerBordo(L: number, H: number, luci: Rett[], bordi: BordoLat
       if (t.g1 <= s.a + EPS) da = Math.max(da, t.g1)
       if (t.g0 >= s.b - EPS) fino = Math.min(fino, t.g0)
     }
+    // Striscia che finisce contro un'altra: regola di FP non ancora verificata (voce 13 di prova).
+    if (da > 0 || fino < fine) return { bloccato: 'Montante o riporto che finisce contro un traverso (o il contrario): Uf medio non ancora verificato su FP PRO' }
     s.da = da
     s.fino = fino
     messe.push(s)
