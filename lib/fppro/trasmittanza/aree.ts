@@ -52,6 +52,13 @@ export type CercaNod = (profilo: string, riempimento: string) => { valore: numbe
 export const INCASSO_VETRO_FP = 15
 
 /**
+ * In FP PRO il fermavetro va con lo spessore del vetro (PL1425 24,5 mm col vetro da 26, PL1418 17 mm col
+ * 33.1_22_33.1S): un vetro scelto in cantiere senza coppia NOD col fermavetro della struttura di solito vuole
+ * un altro fermavetro. Il NOD non dice quale (anta + fermavetro c'e' per tutti), quindi non si sceglie da soli.
+ */
+export const SUGGERIMENTO_FERMAVETRO = ': in FP PRO il fermavetro va scelto secondo lo spessore del vetro, controllare fermavetro e vetro della voce'
+
+/**
  * Ag e Lg di un vetro come FP PRO (mm² e mm). vetro = misure di taglio col vetro della struttura;
  * nodStruttura / nodScelto = valore NOD del profilo che lo tiene col vetro della struttura e con quello
  * scelto. La luce non cambia col vetro (luce = vetro + 2 x valore); il vetro scelto si taglia sulla luce.
@@ -109,7 +116,10 @@ export function areeVoce(input: InputAree, sezione: (codice: string) => SezioneP
   const nodi = tutti(scelto)
   const motivi: string[] = []
 
-  const codici = [...new Set(nodi.flatMap(n => n.pezzi.filter(p => p.dxf && !RIEMPIMENTI.has(p.tipo)).map(p => codiceDaDxf(p.dxf))))]
+  // Il riporto di un'anta scorrevole non entra ne' nell'Af (L x H - Ag) ne' nella pesatura (scorrevoli solo
+  // con Uf tutti uguali): la sua vista non serve. PL6013 (SLIDE60) ha nel DXF punti HC invece di VC.
+  const serveSezione = (n: NodoStruttura, p: NodoStruttura['pezzi'][number]) => !(n.tipo === 8620 && RIPORTI.has(p.tipo))
+  const codici = [...new Set(nodi.flatMap(n => n.pezzi.filter(p => p.dxf && !RIEMPIMENTI.has(p.tipo) && serveSezione(n, p)).map(p => codiceDaDxf(p.dxf))))]
   for (const c of codici) if (!sezione(c)) motivi.push(`Manca la sezione DXF di ${c}`)
   if (nodi.some(n => n.tipo === 8290)) motivi.push('Monoblocco con cassonetto: non gestito nei certificati')
 
@@ -135,7 +145,8 @@ export function areeVoce(input: InputAree, sezione: (codice: string) => SezioneP
   const avvisi: string[] = []
   if (conAnte && !accostamenti) {
     const composti = input.coppie
-      ? componiAccostamenti(scelto, input, LARGHEZZE_PREDEFINITE, dxf => sezione(codiceDaDxf(dxf)), input.coppie.dizionario, input.coppie.nodProfili, nod)
+      ? componiAccostamenti(scelto, input, LARGHEZZE_PREDEFINITE, dxf => sezione(codiceDaDxf(dxf)), input.coppie.dizionario, input.coppie.nodProfili, nod,
+        k => (input.vetriScelti?.[k] ? `GLASSES\\${input.vetriScelti[k]}.DXF` : undefined))
       : { mancanti: ['coppie di profili non disponibili'] }
     if ('mancanti' in composti) {
       return { bloccato: composti.mancanti.map(m => `Combinazione di profili mai calcolata in FP PRO: ${m}`) }
@@ -176,16 +187,20 @@ export function areeVoce(input: InputAree, sezione: (codice: string) => SezioneP
   // Vetri come FP PRO: luce dal NOD del profilo che tiene il vetro (misureVetroFp). Af = L x H - Ag.
   let agMm = 0, lgMm = 0
   const luci: Rett[] = []
+  const fermavetri = new Set(nodiTutti.flatMap(n => n.pezzi.filter(p => p.dxf && FERMAVETRI.has(p.tipo)).map(p => p.dxf.toUpperCase())))
   const valore = (profilo: string, vetro: string): number | string => {
     const v = nod(profilo, vetro)
-    if (!v) return `Coppia ${codiceDaDxf(profilo)} + vetro ${codiceDaDxf(vetro)} assente nei NOD di FP PRO`
+    if (!v) return `Coppia ${codiceDaDxf(profilo)} + vetro ${codiceDaDxf(vetro)} assente nei NOD di FP PRO${fermavetri.has(profilo.toUpperCase()) ? SUGGERIMENTO_FERMAVETRO : ''}`
     if ('ambiguo' in v) return `Coppia ${codiceDaDxf(profilo)} + vetro ${codiceDaDxf(vetro)} con valori diversi nei NOD di FP PRO (${v.ambiguo.join(' / ')})`
     return v.valore
   }
   for (const c of geo.campi) {
     const tengono = profiliCheTengonoIlVetro(albero, c.codiceNodo)
     if (!tengono) { motivi.push('Vetro tenuto dal telaio o da un traverso senza fermavetro: non ancora gestito'); continue }
-    const vetroStruttura = c.dxf.toUpperCase()
+    // Riferimento: il vetro con cui FP PRO ha misurato la riduzione (commessa o composizione), altrimenti
+    // quello della struttura (accostamenti letti prima, strutture senza ante).
+    const riferimento = nodiTutti.find(n => String(n.codice) === c.codiceNodo)?.accostamento?.riempimento?.vetro
+    const vetroStruttura = (riferimento ?? c.dxf).toUpperCase()
     const scelto = input.vetriScelti?.[c.codiceNodo]
     const vetroScelto = scelto ? `GLASSES\\${scelto}.DXF`.toUpperCase() : vetroStruttura
     const vs = tengono.map(p => valore(p, vetroStruttura))

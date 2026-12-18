@@ -43,7 +43,7 @@ describe('accostamenti per coppia di profili', () => {
   it('impara bordo telaio + anta, fuga e luce dell\'anta (indipendente dal vetro)', () => {
     const diz = dizionario()
     expect(diz['A|UP61833|UP61851']).toEqual({ 11.5: 4 })
-    expect(diz['F|UP61851|-|UP61851|2']).toEqual({ 40.1: 1 })
+    expect(diz['F|UP61851|-|UP61851|2|UP61833']).toEqual({ 40.1: 1 })
     // 658,45 - 585,45 - 8,5 - 8,5 = 56: come in tutte le commesse con UP61851
     expect(diz['S|v|UP61851/UP61851']).toEqual({ 56: 2 })
     expect(diz['S|h|UP61851/UP61851']).toEqual({ 56: 2 })
@@ -65,6 +65,25 @@ describe('accostamenti per coppia di profili', () => {
     const { campi } = pezziECampi(applicaAccostamenti(campione('AL_62UP\\UP61802.DXF'), r.nodi), misure, LARGHEZZE_PREDEFINITE, sezione)
     const anta = (1480 - 2 * 28 - 2 * 11.51 - 40.1) / 2
     expect(campi[0].l).toBeCloseTo(anta - 56 - 17, 6)
+  })
+
+  it('vetro della struttura segnaposto: si compone col vetro scelto in cantiere', () => {
+    const segnaposto = campione()
+    for (const f of segnaposto[0].figli[0].figli) f.pezzi[0].dxf = 'GLASSES\\ESCL_VET_SP_VT_32MM.DXF'
+    expect(componiAccostamenti(segnaposto, misure, LARGHEZZE_PREDEFINITE, sezione, dizionario(), nodProfili, nodVetro)).toHaveProperty('mancanti')
+    const r = componiAccostamenti(segnaposto, misure, LARGHEZZE_PREDEFINITE, sezione, dizionario(), nodProfili, nodVetro, () => VETRO)
+    if (!('nodi' in r)) throw new Error(r.mancanti.join('; '))
+    expect(r.nodi[3].riempimento).toEqual({ l: 17, h: 17, vetro: VETRO })
+  })
+
+  it('luce mai vista per quella coppia: somma dei due lati noti', () => {
+    const diz = dizionario()
+    delete diz['S|h|UP61851/UP61851']
+    const vero = accostamentiDaCampione(campione(), { L: 1480, H: 2410 }, LARGHEZZE_PREDEFINITE, sezione)
+    const r = componiAccostamenti(campione(), misure, LARGHEZZE_PREDEFINITE, sezione, diz, nodProfili, nodVetro)
+    if (!('nodi' in r)) throw new Error(r.mancanti.join('; '))
+    // S|v UP61851/UP61851 = 56: 28 per lato, anche in altezza
+    expect(r.nodi[3].riempimento?.h).toBe(vero[3].riempimento?.h)
   })
 
   it('coppia mai vista e assente nei NOD: bloccata con il motivo', () => {
