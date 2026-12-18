@@ -14,6 +14,7 @@ import type {
 } from '@/types/rilievo-fp'
 import type { ClienteSnapshotRilievo } from '@/types/rilievo-veloce'
 import { dimensionePagina } from '@/lib/fppro/scelta'
+import { rigaVoceDaTelefono } from '@/lib/fppro/sync-rilievi'
 
 const BLOCCO_ID = 100
 const messaggio = (e: unknown, riserva: string) => (e instanceof Error ? e.message : riserva)
@@ -248,11 +249,7 @@ export async function inviaRilieviFp(p: { rilievi: RilievoFp[]; voci: VoceFp[]; 
     }
     const voci = await piuRecenti('rilievo_veloce_voci', vociVive)
     if (voci.length > 0) {
-      const riga = (v: VoceFp) => ({
-        id: v.id, rilievo_id: v.rilievoId, organization_id: orgId, ordine: v.ordine, voce: v.posizione || null,
-        quantita: Math.max(1, Math.round(v.quantita)), note: v.note || null, fp: v.fp ?? null, grafico: v.grafico ?? null,
-        updated_at: v.aggiornatoAt,
-      })
+      const riga = (v: VoceFp) => rigaVoceDaTelefono(v, orgId)
       // Due upsert: le righe con colonne diverse in un solo invio si riempirebbero di NULL.
       const esistenti = voci.filter(v => presenti.has(v.id)).map(riga)
       const nuove = voci.filter(v => !presenti.has(v.id)).map(v => ({

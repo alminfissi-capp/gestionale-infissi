@@ -5,7 +5,7 @@
 import { Fragment, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
-import { ArrowLeft, ChevronDown, ChevronRight, Info, Loader2, Percent, Plus, Trash2 } from 'lucide-react'
+import { ArrowLeft, ChevronDown, ChevronRight, Info, Loader2, Percent, Plus, Thermometer, Trash2 } from 'lucide-react'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
@@ -314,6 +314,9 @@ export default function CalcoloRilievo({ rilievoId, dati }: { rilievoId: string;
         <Button variant="outline" className="gap-1.5" onClick={() => setFinestraPercentuali(true)} disabled={inCorso !== null}>
           <Percent className="size-4" />Percentuali
         </Button>
+        <a href={`/rilievo/trasmittanze/${rilievoId}`} className={buttonVariants({ variant: 'outline', className: 'gap-1.5' })}>
+          <Thermometer className="size-4" />Trasmittanze
+        </a>
         {dati.profili.length === 0 && <p className="text-sm text-amber-700">Nessun profilo di calcolo: sincronizza FP PRO dal Catalogo FP PRO.</p>}
       </div>
       {/* key: a ogni apertura i campi ripartono dai valori salvati */}

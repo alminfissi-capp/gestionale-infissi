@@ -38,14 +38,40 @@ describe('conversioni', () => {
 })
 
 describe('mappature', () => {
-  it('ci sono le 19 tabelle, in ordine', () => {
+  it('ci sono le 22 tabelle, in ordine', () => {
     expect(TABELLE_SYNC.map(t => t.supabase)).toEqual([
       'fp_serie', 'fp_profili', 'fp_profili_costi', 'fp_colori', 'fp_accessori',
       'fp_accessori_costi', 'fp_vetri', 'fp_kit', 'fp_kit_righe',
       'fp_config_prev', 'fp_barre', 'fp_pannelli', 'fp_profili_componenti', 'fp_scarti',
       'fp_kit_righe_serie', 'fp_accessori_collegati', 'fp_kit_gruppi',
       'fp_fissaggi', 'fp_serie_fissaggi',
+      'fp_trasmittanze_incroci', 'fp_psi_vetri', 'fp_comuni_zone',
     ])
+  })
+
+  it('incrocio di profili: Uf e coppie serie/codice fino all ultima non vuota', () => {
+    expect(tabella('fp_trasmittanze_incroci').mappa({
+      pkid: 25, trasmittanzatermica: 1.6, serie01: 'AL_62UP', codice01: 'UP61810', serie02: 'AL_62UP', codice02: 'UP61851',
+      serie03: '', codice03: null, binarioscorrevole: 0, variante: null,
+    })).toMatchObject({
+      fp_id: 25, uf: 1.6, binario: 0, variante: null,
+      profili: [{ serie: 'AL_62UP', codice: 'UP61810' }, { serie: 'AL_62UP', codice: 'UP61851' }],
+    })
+  })
+
+  it('incrocio di serie: un profilo con codice vuoto', () => {
+    expect(tabella('fp_trasmittanze_incroci').mappa({ pkid: 12570, trasmittanzatermica: 2.7, serie01: 'AL_50PLU', codice01: '', binarioscorrevole: 0 }))
+      .toMatchObject({ fp_id: 12570, uf: 2.7, profili: [{ serie: 'AL_50PLU', codice: null }], binario: 0 })
+  })
+
+  it('Psi del vetro per materiale, basso emissivo e canalina calda', () => {
+    expect(tabella('fp_psi_vetri').mappa({ pkid: 7, idmateriale: 2, bassoemissivo: 1, intercalare: 0, trasmlineare: 0.11 }))
+      .toMatchObject({ fp_id: 7, materiale: 2, basso_emissivo: true, canalina_calda: false, psi: 0.11 })
+  })
+
+  it('comune con zona climatica e gradi giorno', () => {
+    expect(tabella('fp_comuni_zone').mappa({ pkid: 16054, provid: 6, comune: 'ACCIANO', zona: 'E', gradigiorno: 2362 }))
+      .toMatchObject({ fp_id: 16054, comune: 'ACCIANO', provincia_fp_id: 6, zona: 'E', gradi_giorno: 2362 })
   })
 
   it('fissaggio: squadretta ACP 5008 per pezzo sul telaio UP61802 (filtro squadretta cianfrinare)', () => {

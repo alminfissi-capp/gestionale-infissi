@@ -7,6 +7,7 @@ import { createClient } from '@/lib/supabase/server'
 import { getOrgId } from '@/lib/auth'
 import { requireAccesso } from '@/lib/permessi'
 import { selectAll } from '@/lib/supabase/paginate'
+import { inLista } from '@/lib/fppro/in-lista'
 import { regoleDaElenchi, type RegoleAccessori, type RigaKitCatalogo } from '@/lib/fppro/calcolo/accessori'
 import { datiFissaggi, type DatiFissaggi, type RigaFissaggio, type RigaSerieFissaggio } from '@/lib/fppro/calcolo/fissaggi'
 import { listinoDaRighe, type RigheListino } from '@/lib/fppro/calcolo/listino'
@@ -26,7 +27,6 @@ import { svgVoce, type StrutturaDisegno } from '@/lib/fppro/svg-voce'
 import sharp from 'sharp'
 import type { ClienteSnapshotRilievo } from '@/types/rilievo-veloce'
 
-type Supabase = Awaited<ReturnType<typeof createClient>>
 
 export interface VoceCalcolata {
   voceId: string
@@ -55,23 +55,6 @@ export interface CalcoloRilievo {
 
 const messaggio = (e: unknown, riserva: string) => (e instanceof Error ? e.message : riserva)
 const num = (v: unknown) => (v === null || v === undefined || !Number.isFinite(Number(v)) ? 0 : Number(v))
-const BLOCCO = 150
-
-/** Righe di una tabella con la colonna in una lista di valori, a blocchi e a pagine. */
-async function inLista<T>(
-  supabase: Supabase, orgId: string, tabella: string, colonne: string, colonna: string, valori: (string | number)[], ordine = 'fp_id',
-): Promise<T[]> {
-  const unici = [...new Set(valori)]
-  const out: T[] = []
-  for (let i = 0; i < unici.length; i += BLOCCO) {
-    const blocco = unici.slice(i, i + BLOCCO)
-    out.push(...await selectAll<T>((a, b) =>
-      supabase.from(tabella).select(colonne).eq('organization_id', orgId).eq('presente', true).in(colonna, blocco)
-        .order(ordine).range(a, b) as unknown as PromiseLike<{ data: T[] | null; error: { message: string } | null }>))
-  }
-  return out
-}
-
 const tuttiNodi = (nodi: NodoStruttura[]): NodoStruttura[] => nodi.flatMap(n => [n, ...tuttiNodi(n.figli)])
 
 export interface ProfiloCalcoloFp {

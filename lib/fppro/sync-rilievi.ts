@@ -1,5 +1,5 @@
 // Regole di unione tra rilievi del telefono e del server: vince il piu' recente.
-import type { AssegnazioniGrafico, PosizioneFp } from '@/types/rilievo-fp'
+import type { AssegnazioniGrafico, PosizioneFp, VoceFp } from '@/types/rilievo-fp'
 
 export interface ConData {
   id: string
@@ -79,4 +79,16 @@ export function conAssegnazioniPiuRecenti<T extends { assegnazioni?: Assegnazion
   if (!attuale?.assegnazioniAt) return remota
   if (remota.assegnazioniAt && istante(remota.assegnazioniAt) >= istante(attuale.assegnazioniAt)) return remota
   return { ...remota, assegnazioni: attuale.assegnazioni ?? null, assegnazioniAt: attuale.assegnazioniAt }
+}
+
+/**
+ * Colonne di una voce scritte dall'invio del telefono (upsert). Solo queste: le colonne dell'ufficio
+ * (correzioni_fp, trasmittanza, assegnazioni_grafico) restano come sono nelle voci gia' sul server.
+ */
+export function rigaVoceDaTelefono(v: VoceFp, orgId: string) {
+  return {
+    id: v.id, rilievo_id: v.rilievoId, organization_id: orgId, ordine: v.ordine, voce: v.posizione || null,
+    quantita: Math.max(1, Math.round(v.quantita)), note: v.note || null, fp: v.fp ?? null, grafico: v.grafico ?? null,
+    updated_at: v.aggiornatoAt,
+  }
 }

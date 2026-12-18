@@ -389,6 +389,53 @@ export const TABELLE_SYNC: TabellaSync[] = [
       filtro: testo(r.filtro_guid), dati: compatta(r),
     }),
   },
+  {
+    // Uf per incrocio di profili (certificati di trasmittanza, 2026-12-17): fino a 10 coppie
+    // serie/codice; riga con codici vuoti = Uf della serie. FP PRO le cerca in GET_TTPROFILI.
+    mysql: 'termotrasmprofcomb',
+    supabase: 'fp_trasmittanze_incroci',
+    sql: 'select * from termotrasmprofcomb order by pkid',
+    colonne: ['pkid', 'trasmittanzatermica', 'serie01', 'codice01', 'serie10', 'codice10', 'binarioscorrevole', 'variante'],
+    mappa: r => {
+      const tutti: { serie: string | null; codice: string | null }[] = []
+      for (let i = 1; i <= 10; i++) {
+        const n = String(i).padStart(2, '0')
+        tutti.push({ serie: testo(r[`serie${n}`]), codice: testo(r[`codice${n}`]) })
+      }
+      let ultimo = -1
+      tutti.forEach((p, i) => { if (p.serie !== null || p.codice !== null) ultimo = i })
+      return {
+        fp_id: id(r.pkid),
+        uf: numero(r.trasmittanzatermica),
+        profili: tutti.slice(0, ultimo + 1),
+        binario: numero(r.binarioscorrevole) ?? 0,
+        variante: testo(r.variante),
+        dati: compatta(r),
+      }
+    },
+  },
+  {
+    // Psi del bordo del vetro: materiale del serramento x basso emissivo x canalina calda (intercalare).
+    mysql: 'trasmlinearevetri',
+    supabase: 'fp_psi_vetri',
+    sql: 'select * from trasmlinearevetri order by pkid',
+    colonne: ['pkid', 'idmateriale', 'bassoemissivo', 'intercalare', 'trasmlineare'],
+    mappa: r => ({
+      fp_id: id(r.pkid), materiale: numero(r.idmateriale), basso_emissivo: flag(r.bassoemissivo),
+      canalina_calda: flag(r.intercalare), psi: numero(r.trasmlineare), dati: compatta(r),
+    }),
+  },
+  {
+    // Comuni con zona climatica (proposta della zona dal cantiere; i limiti NON vengono da FP PRO).
+    mysql: 'trasmtermica_comuni',
+    supabase: 'fp_comuni_zone',
+    sql: 'select * from trasmtermica_comuni order by pkid',
+    colonne: ['pkid', 'provid', 'comune', 'zona', 'gradigiorno'],
+    mappa: r => ({
+      fp_id: id(r.pkid), comune: testo(r.comune), provincia_fp_id: numero(r.provid), zona: testo(r.zona),
+      gradi_giorno: numero(r.gradigiorno), dati: compatta(r),
+    }),
+  },
 ]
 
 /**
