@@ -16,7 +16,7 @@ foreach ($nome in 'wscript.exe', 'node.exe') {
 New-Item -ItemType Directory -Force "$Destinazione\ponte\src", "$Destinazione\lib\fppro", "$Destinazione\log" | Out-Null
 Copy-Item "$repo\ponte\package.json", "$repo\ponte\package-lock.json" "$Destinazione\ponte\" -Force
 Copy-Item "$repo\ponte\src\*.ts" "$Destinazione\ponte\src\" -Force
-Copy-Item "$repo\lib\fppro\sync-tabelle.ts", "$repo\lib\fppro\ponte-regole.ts", "$repo\lib\fppro\strutture-xml.ts", "$repo\lib\fppro\bmp.ts", "$repo\lib\fppro\dxf-sezione.ts", "$repo\lib\fppro\dxf-svg.ts" "$Destinazione\lib\fppro\" -Force
+Copy-Item "$repo\lib\fppro\sync-tabelle.ts", "$repo\lib\fppro\ponte-regole.ts", "$repo\lib\fppro\strutture-xml.ts", "$repo\lib\fppro\bmp.ts", "$repo\lib\fppro\dxf-sezione.ts", "$repo\lib\fppro\dxf-svg.ts", "$repo\lib\fppro\nod.ts" "$Destinazione\lib\fppro\" -Force
 # Calcolo usato dal ponte (accostamenti): Node senza compilazione vuole gli import con l'estensione .ts.
 New-Item -ItemType Directory -Force "$Destinazione\lib\fppro\calcolo" | Out-Null
 foreach ($f in 'geometria.ts', 'accostamenti.ts') {
