@@ -5,6 +5,7 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { createClient } from '@supabase/supabase-js'
 import { alberoDellaVoce, codiceDaDxf } from '../../lib/fppro/calcolo/voce'
 import { firmaProfili, sceltaAccostamenti, type VarianteAccostamenti } from '../../lib/fppro/calcolo/accostamenti'
+import { eOscurante } from '../../lib/fppro/trasmittanza/oscuranti'
 import type { NodoStruttura } from '../../lib/fppro/strutture-xml'
 import type { VoceFpDati } from '../../types/rilievo-fp'
 
@@ -50,7 +51,7 @@ let conAnte = 0, ok = 0
 for (const v of voci) {
   const fp = v.fp!
   const s = strutture.get(fp.strutturaId)
-  if (!s || s.errore) continue
+  if (!s || s.errore || eOscurante(s.albero)) continue
   const albero = alberoDellaVoce({ albero: s.albero, telai: fp.telai, anta: fp.anta ?? undefined })
   if (!tutti(albero).some(n => n.tipo === 8610 || n.tipo === 8620)) continue
   conAnte++

@@ -18,6 +18,7 @@ import { valoreNod, type CoppiaNod } from '@/lib/fppro/nod'
 import { parametriVoce, type ParametriVetro, type RigaPsi } from '@/lib/fppro/trasmittanza/formula'
 import type { RigaIncrocio } from '@/lib/fppro/trasmittanza/incroci'
 import { leggiOverride, leggiParametri, normaComune, zonaDelCertificato, zonaProposta, type ParametriRilievoT } from '@/lib/fppro/trasmittanza/parametri'
+import { eOscurante } from '@/lib/fppro/trasmittanza/oscuranti'
 import { calcolaTrasmittanzaVoce, motiviStampa, type EsitoVoceTrasmittanza, type VoceRilievoT } from '@/lib/fppro/trasmittanza/voce'
 import { STAMPA_CERTIFICATI_ATTIVA } from '@/lib/fppro/trasmittanza/stato'
 import { creaFotografia, differenzeDaOggi, type FotografiaCertificati, type VoceDaFotografare } from '@/lib/fppro/trasmittanza/fotografia'
@@ -33,6 +34,8 @@ const RIEMPIMENTI = new Set([8510, 8500])
 
 export interface VoceTrasmittanza extends VoceRilievoT {
   esito: EsitoVoceTrasmittanza | null
+  /** Persiana o scuro: fuori dai certificati (fp diventa false) */
+  oscurante?: boolean
   override: Partial<ParametriVetro> | null
   serie: string
   L: number
@@ -139,6 +142,7 @@ async function caricaTrasmittanze(supabase: Supabase, orgId: string, rilievoId: 
     const fp = v.fp
     const s = perStruttura.get(fp.strutturaId)
     const parametriVetro = parametriVoce(parametri, override)
+    if (s && !s.errore && eOscurante(s.albero)) return { ...base, fp: false, oscurante: true, esito: null }
     const nonCalcolabile = motivoVoceNonCalcolabile(s, fp)
     if (nonCalcolabile || !s) return { ...base, parametri: parametriVetro, esito: { ok: false, motivi: [nonCalcolabile ?? 'Struttura non trovata in FP PRO'] } }
     const albero = alberoDellaVoce({ albero: s.albero, telai: fp.telai, anta: fp.anta ?? undefined })

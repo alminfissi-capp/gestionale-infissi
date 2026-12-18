@@ -207,8 +207,8 @@ export default function Trasmittanze({ rilievoId, dati }: { rilievoId: string; d
       {nonComprese.length > 0 && (
         <section className="rounded-lg border p-3 text-sm">
           <h2 className="font-medium">Non comprese nei certificati</h2>
-          <p className="text-xs text-muted-foreground">Voci disegnate o non da struttura FP PRO.</p>
-          <ul className="mt-1 list-disc pl-4">{nonComprese.map(v => <li key={v.id}>{v.numero}. {v.descrizione}</li>)}</ul>
+          <p className="text-xs text-muted-foreground">Oscuranti (persiane e scuri, senza vetro), voci disegnate o non da struttura FP PRO.</p>
+          <ul className="mt-1 list-disc pl-4">{nonComprese.map(v => <li key={v.id}>{v.numero}. {v.descrizione}{v.oscurante && <span className="text-muted-foreground"> — oscurante</span>}</li>)}</ul>
         </section>
       )}
 
