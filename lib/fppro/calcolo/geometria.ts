@@ -145,11 +145,15 @@ type Catene = Record<Lato, Catena>
 const CATENA_VUOTA: Catena = { codici: [], viste: [], divisione: null, binario: 0 }
 interface SemiBordo { catena: Catena; da: number; a: number; campo: number; lato: Lato }
 
-/** Binario dell'anta scorrevole i di k: 1 interno, 3 esterno, 2 intermedio (DEDOTTO dai calcoli AL_SL65). */
+/**
+ * Binario dell'anta scorrevole i di k (da sinistra): la prima sul 3, l'ultima sull'1, le altre sul 2.
+ * Come FP PRO in 105-2024: voce 10 (TOPSLIDE160, UP9009 a sinistra sul 3, UP9024 a destra sull'1) e
+ * voce 11 (SLIDE106, TT1606B sul 3, TT1606C sull'1). Prima era il contrario, dedotto e mai verificato.
+ */
 function binarioAnta(i: number, k: number): number {
   if (k <= 1) return 0
-  if (i === 0) return 1
-  return i === k - 1 ? 3 : 2
+  if (i === 0) return 3
+  return i === k - 1 ? 1 : 2
 }
 
 export function pezziECampi(
@@ -375,6 +379,22 @@ export function pezziECampi(
       const cassonetto = profili.length > 0 ? vista(profili[0], 0) : 0
       profili.forEach(p => nonCollocati.push(codiceDxf(p.dxf)))
       n.figli.forEach(f => visita(f, { ...z, y1: Math.max(z.y0, z.y1 - cassonetto) }, inFermavetro, cat))
+      return
+    }
+
+    if (n.tipo === 8230) {
+      // Bilico: due riporti a U su facce opposte (8250 e 8240, 3 pezzi ciascuno) fra telaio e anta.
+      // Nella sezione: 8250 a sinistra, 8240 a destra; alto e basso col primo (lati DEDOTTI dal JOB di
+      // 105-2024 voce 12: la trasmittanza li usa solo se gli incroci hanno lo stesso Uf, aree.ts).
+      // Non tolgono vista: le misure del vetro di FP tornano esatte senza.
+      const a = profili.find(p => p.tipo === 8250)
+      const b = profili.find(p => p.tipo === 8240)
+      profili.forEach(p => aggiungi(p.dxf, p.tipo, larg(z)))
+      const catBilico = { ...cat }
+      if (a) { catBilico.sinistra = conPezzo(cat.sinistra, a); catBilico.alto = conPezzo(cat.alto, a); catBilico.basso = conPezzo(cat.basso, a) }
+      if (b) catBilico.destra = conPezzo(cat.destra, b)
+      for (const p of profili) if (p.tipo !== 8250 && p.tipo !== 8240 && p.dxf) nonCollocati.push(codiceDxf(p.dxf))
+      n.figli.forEach(f => visita(f, z, inFermavetro, catBilico))
       return
     }
 

@@ -39,7 +39,7 @@ export function calcolaTrasmittanzaVoce(a: {
   if (!('bloccato' in a.aree)) {
     if (a.aree.pannelli > 0) motivi.push('Voce con pannelli: pannelli non ancora gestiti nei certificati (in FP PRO manca l\'Up)')
     avvisi.push(...a.aree.avvisi)
-    const r = ufDaBordi(a.aree.bordi, a.serieDi, a.incroci)
+    const r = ufDaBordi(a.aree.bordi, a.serieDi, a.incroci, a.aree.soloUfUniforme)
     motivi.push(...r.motivi)
     avvisi.push(...r.avvisi)
     uf = r.uf
@@ -63,6 +63,8 @@ export function calcolaTrasmittanzaVoce(a: {
  */
 export function ufDaBordi(
   bordi: Pick<BordoPesato, 'codici' | 'binario' | 'area'>[], serieDi: (codice: string) => string | null, righe: RigaIncrocio[],
+  /** Motivo per cui la voce vale solo con Uf tutti uguali (aree.soloUfUniforme) */
+  soloUfUniforme?: string,
 ): { uf: number | null; incroci: IncrocioUsato[]; motivi: string[]; avvisi: string[] } {
   const motivi: string[] = []
   const avvisi: string[] = []
@@ -82,6 +84,7 @@ export function ufDaBordi(
   }
   const incroci = [...usati.values()]
   for (const i of incroci.filter(i => i.origine === 'serie')) avvisi.push(`Uf di serie (nessun incrocio in FP PRO) per ${i.codici.join(' + ')}`)
+  if (soloUfUniforme && new Set(incroci.map(i => i.uf)).size > 1) motivi.push(soloUfUniforme)
   const areaTot = incroci.reduce((t, i) => t + i.area, 0)
   if (motivi.length === 0 && !(areaTot > 0)) motivi.push('Sezioni dei profili senza larghezza')
   const uf = motivi.length === 0 ? incroci.reduce((t, i) => t + i.uf * i.area, 0) / areaTot : null

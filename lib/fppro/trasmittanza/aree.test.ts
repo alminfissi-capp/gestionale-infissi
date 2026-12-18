@@ -44,10 +44,11 @@ const conSezioni = (nome: string) => {
 }
 
 describe('areeVoce', () => {
-  it('170-26G senza posizioni reali delle ante nel JOB: bloccata, non stimata', () => {
+  it('170-26G senza posizioni delle ante nel JOB: calcolata, ma vale solo con Uf tutti uguali', () => {
     const { input, sezione } = conSezioni('170-26G')
     const r = areeVoce(input, sezione, nodSlide80)
-    expect('bloccato' in r && r.bloccato.join()).toContain('accostamenti')
+    if ('bloccato' in r) throw new Error(r.bloccato.join())
+    expect(r.soloUfUniforme).toContain('Scorrevole')
   })
   it('170-26G con le ante accostate: Ag + Af = L x H, binari diversi, bordo centrale binario 0', () => {
     const { dati, input, sezione } = conSezioni('170-26G')
@@ -104,12 +105,15 @@ describe('areeVoce', () => {
 })
 
 describe('areeVoce: mai geometria stimata', () => {
-  it('nodo anta senza accostamento nella variante: bloccata', () => {
-    const { input, sezione } = conSezioni('170-26G')
-    const nodi = { ...input.accostamenti[0].nodi }
-    for (const k of Object.keys(nodi)) if (nodi[k].ante) delete nodi[k]
-    const r = areeVoce({ ...input, accostamenti: [{ profili: input.accostamenti[0].profili, nodi }] }, sezione, nodSlide80)
+  it('anta battente senza accostamento nella variante: bloccata', () => {
+    const r = areeVoce({ albero: ekos.albero, L: 1200, H: 1400, L0: 1200, H0: 1400, quote: {}, accostamenti: [{ profili: firmaProfili(ekos.albero), nodi: {} }] }, vista50, () => ({ valore: -15 }))
     expect('bloccato' in r && r.bloccato.join()).toContain('accostament')
+  })
+  it('vetri dello scorrevole senza misure di FP (niente accostamento del vetro): bloccata', () => {
+    const { input, sezione } = conSezioni('170-26G')
+    const nodi = Object.fromEntries(Object.entries(input.accostamenti[0].nodi).filter(([, a]) => !a.riempimento))
+    const r = areeVoce({ ...input, accostamenti: [{ profili: input.accostamenti[0].profili, nodi }] }, sezione, nodSlide80)
+    expect('bloccato' in r && r.bloccato.join()).toContain('Vetri dello scorrevole')
   })
   it('variante di accostamenti di un altra combinazione di profili: bloccata', () => {
     const { input, sezione } = conSezioni('170-26G')

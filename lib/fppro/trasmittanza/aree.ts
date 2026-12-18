@@ -19,6 +19,11 @@ export interface AreeVoce {
   bordi: BordoPesato[]
   vetri: number; pannelli: number
   avvisi: string[]
+  /**
+   * Posizioni dei profili non scritte da FP (ante scorrevoli) o lati dedotti (bilico): la pesatura dell'Uf
+   * non e' verificabile, quindi la voce vale solo se tutti gli incroci hanno lo stesso Uf. Qui il motivo.
+   */
+  soloUfUniforme?: string
 }
 export type EsitoAree = AreeVoce | { bloccato: string[] }
 
@@ -122,11 +127,24 @@ export function areeVoce(input: InputAree, sezione: (codice: string) => SezioneP
   if (motivi.length > 0) return { bloccato: [...new Set(motivi)] }
 
   const albero = variante ? applicaAccostamenti(scelto, variante.nodi) : scelto
-  // Ogni nodo anta deve avere le ante accostate da FP PRO: senza, pezziECampi le stimerebbe.
-  const senzaAccostamento = tutti(albero).filter(n => (n.tipo === 8610 || n.tipo === 8620) && !n.accostamento?.ante)
-  if (senzaAccostamento.length > 0) {
+  // Ogni anta battente deve avere le ante accostate da FP PRO: senza, pezziECampi le stimerebbe.
+  // Le ante scorrevoli no: FP non scrive mai dove le mette (RealX assente nel JOB). Le misure dei vetri
+  // restano quelle di FP (l'accostamento del vetro e' ricavato sulla stessa stima, che si compensa);
+  // la posizione stimata cambia solo la pesatura dell'Uf, quindi si accetta solo con Uf tutti uguali.
+  const nodiTutti = tutti(albero)
+  const senzaAccostamento = nodiTutti.filter(n => (n.tipo === 8610 || n.tipo === 8620) && !n.accostamento?.ante)
+  if (senzaAccostamento.some(n => n.tipo === 8610)) {
     return { bloccato: ['Ante senza accostamenti di FP PRO in questa struttura: ricalcolarla una volta in FP'] }
   }
+  const sottoScorrevoli = senzaAccostamento.flatMap(n => tutti(n.figli))
+  if (sottoScorrevoli.some(n => n.pezzi.some(p => RIEMPIMENTI.has(p.tipo)) && !n.accostamento?.riempimento)) {
+    return { bloccato: ['Vetri dello scorrevole senza misure di FP PRO: ricalcolare la struttura una volta in FP'] }
+  }
+  const soloUfUniforme = senzaAccostamento.length > 0
+    ? 'Scorrevole: FP PRO non salva la posizione delle ante e con incroci di Uf diversi la pesatura non e\' verificabile'
+    : nodiTutti.some(n => n.tipo === 8230)
+      ? 'Bilico: con incroci di Uf diversi la pesatura dei riporti non e\' ancora verificata su FP PRO'
+      : undefined
   const geo = pezziECampi(albero, input, LARGHEZZE_PREDEFINITE, dxf => sezione(codiceDaDxf(dxf)))
   if (geo.bordiNonCollocati.length > 0) {
     return { bloccato: geo.bordiNonCollocati.map(c => `Profilo ${c} in una posizione non ancora gestita per la trasmittanza`) }
@@ -173,6 +191,6 @@ export function areeVoce(input: InputAree, sezione: (codice: string) => SezioneP
   const ag = arrotonda(agMm / 1e6, 6)
   return {
     ag, ap: 0, af: arrotonda(input.L * input.H / 1e6 - ag, 6), lg: arrotonda(lgMm / 1000, 6), lp: 0,
-    bordi, vetri: geo.campi.length, pannelli: 0, avvisi: [],
+    bordi, vetri: geo.campi.length, pannelli: 0, avvisi: [], ...(soloUfUniforme ? { soloUfUniforme } : {}),
   }
 }

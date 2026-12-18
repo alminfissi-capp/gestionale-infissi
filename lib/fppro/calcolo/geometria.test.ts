@@ -86,6 +86,32 @@ describe('casi limite', () => {
   })
 })
 
+describe('binari e bilico come FP PRO (105-2024)', () => {
+  const nodo = (n: Partial<NodoStruttura>): NodoStruttura => ({
+    tipo: 0, codice: 1, elementi: 1, x: null, y: null, prm: [], macro: null, ante: [], ird: [], pezzi: [], accessori: [], kit: [], figli: [], ...n,
+  })
+  const telaio = (figli: NodoStruttura[]) => nodo({ tipo: 8600, pezzi: ['TS', 'TA', 'TD', 'TB'].map(c => ({ tipo: 8050, dxf: `X\\${c}.DXF`, serie: 'X', indice: 0 })), figli })
+  const vetro = (codice: number) => nodo({ tipo: 8650, codice, pezzi: [{ tipo: 8510, dxf: 'GLASSES\\V.DXF', serie: '', indice: 0 }] })
+  const misure = { L: 2000, H: 1500, L0: 2000, H0: 1500, quote: {} }
+  it('scorrevole 2 ante: l anta di sinistra sul binario 3, quella di destra sull 1 (voci 10 e 11)', () => {
+    const ante = nodo({ tipo: 8620, codice: 2, elementi: 2, pezzi: [0, 1].flatMap(i => [1, 2, 3, 4].map(() => ({ tipo: 8100, dxf: 'X\\A.DXF', serie: 'X', indice: i }))), figli: [vetro(3), vetro(4)] })
+    const { bordi } = pezziECampi([telaio([ante])], misure, LARGHEZZE_PREDEFINITE)
+    expect(bordi.find(b => b.codici[0] === 'TS')?.binario).toBe(3)
+    expect(bordi.find(b => b.codici[0] === 'TD')?.binario).toBe(1)
+  })
+  it('bilico: riporto 8250 a sinistra, 8240 a destra, fra telaio e anta; nessun profilo fuori posto', () => {
+    const anta = nodo({ tipo: 8610, codice: 3, pezzi: [1, 2, 3, 4].map(() => ({ tipo: 8090, dxf: 'X\\A.DXF', serie: 'X', indice: 0 })), figli: [vetro(4)] })
+    const bilico = nodo({ tipo: 8230, codice: 2, pezzi: [
+      ...[1, 2, 3].map(() => ({ tipo: 8250, dxf: 'X\\RA.DXF', serie: 'X', indice: 0 })),
+      ...[1, 2, 3].map(() => ({ tipo: 8240, dxf: 'X\\RB.DXF', serie: 'X', indice: 0 })),
+    ], figli: [anta] })
+    const r = pezziECampi([telaio([bilico])], misure, LARGHEZZE_PREDEFINITE)
+    expect(r.bordiNonCollocati).toEqual([])
+    expect(r.bordi.find(b => b.codici[0] === 'TS')?.codici).toEqual(['TS', 'RA', 'A'])
+    expect(r.bordi.find(b => b.codici[0] === 'TD')?.codici).toEqual(['TD', 'RB', 'A'])
+  })
+})
+
 describe('larghezzeDaPoligoni', () => {
   it('spessore del telaio dal pezzo verticale sul bordo sinistro', () => {
     expect(larghezzeDaPoligoni([[0, 0, 46.7, 0, 46.7, 2350, 0, 2350]]).telaio).toBe(46.7)

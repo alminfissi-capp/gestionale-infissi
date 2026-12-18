@@ -105,7 +105,7 @@ for (const c of calcoli) {
     righe.push(`  FP: Ag ${fp.ag} Ap ${fp.ap} Af ${fp.af} Lg ${fp.lg} Uf ${fp.uf} Ug ${fp.ug} Psi ${fp.psi} → Uw ${fp.uw}`)
     righe.push(`  incroci FP: ${[...setFp].join(' | ')}`)
     if ('bloccato' in aree) { righe.push(`  WS bloccata: ${aree.bloccato.join('; ')}`); continue }
-    const uf = ufDaBordi(aree.bordi, x => serieDi.get(x.toUpperCase()) ?? null, righeIncroci)
+    const uf = ufDaBordi(aree.bordi, x => serieDi.get(x.toUpperCase()) ?? null, righeIncroci, aree.soloUfUniforme)
     const setWs = new Set(uf.incroci.map(i => `${chiaveIncrocio(i.codici, i.binario)} (${i.uf})`))
     righe.push(`  incroci WS: ${[...setWs].join(' | ')}${uf.motivi.length ? ` · motivi: ${uf.motivi.join('; ')}` : ''}`)
     const stessiIncroci = setFp.size === setWs.size && [...setFp].every(x => setWs.has(x))

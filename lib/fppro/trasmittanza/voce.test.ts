@@ -87,6 +87,12 @@ describe('ufDaBordi', () => {
     expect(r.uf).toBeCloseTo(1.9, 6)
     expect(r.incroci.map(i => i.uf)).toEqual([1.6, 2.0])
   })
+  it('posizioni non verificabili (scorrevole, bilico): con Uf diversi bloccata, con Uf uguali calcolata', () => {
+    expect(ufDaBordi(aree.bordi, () => 'S', incroci, 'Scorrevole: X').motivi).toEqual(['Scorrevole: X'])
+    const uguali = ufDaBordi([aree.bordi[0], { ...aree.bordi[0], area: 0.5 }], () => 'S', incroci, 'Scorrevole: X')
+    expect(uguali.motivi).toEqual([])
+    expect(uguali.uf).toBeCloseTo(1.6, 9)
+  })
   it('incrocio mancante: motivo, Uf null', () => {
     const r = ufDaBordi([{ codici: ['Z1', 'Z2'], binario: 0, area: 0.001 }], () => 'ALTRA', incroci)
     expect(r.uf).toBeNull()
