@@ -168,6 +168,11 @@ export function pezziECampi(
   bordi: BordoSezione[]
   /** Profili di cui non si sa il lato (soglie, nodi sconosciuti): la trasmittanza si blocca */
   bordiNonCollocati: string[]
+  /**
+   * Per ogni nodo, i profili che delimitano la sua zona su ogni lato, dall'esterno verso il nodo
+   * (telaio, poi i profili della divisione): le chiavi degli accostamenti per coppia (coppie.ts).
+   */
+  catene: Record<number, Record<Lato, { codici: string[]; divisione: number }>>
 } {
   const pezzi: PezzoCalcolo[] = []
   // Misure della zona di ogni nodo: le regole dei kit (L, H, perimetro) si misurano sul nodo.
@@ -184,6 +189,7 @@ export function pezziECampi(
   // Sezioni per la trasmittanza: non cambiano pezzi, campi e zone.
   const semi: SemiBordo[] = []
   const nonCollocati: string[] = []
+  const catene: Record<number, Record<Lato, { codici: string[]; divisione: number }>> = {}
   const conPezzo = (c: Catena, p: PezzoStruttura): Catena =>
     ({ ...c, codici: [...c.codici, codiceDxf(p.dxf)], viste: [...c.viste, sezione(p.dxf)?.vista ?? 0] })
   const daDivisione = (id: string, parte: 0 | 1, profiliDivisione: PezzoStruttura[], binario: number): Catena =>
@@ -192,6 +198,7 @@ export function pezziECampi(
   const visita = (n: NodoStruttura, z: Zona, inFermavetro: boolean, cat: Catene) => {
     if (larg(z) <= 0 || alt(z) <= 0) return
     zone[n.codice] = { L: larg(z), H: alt(z), zona: { ...z } }
+    catene[n.codice] = Object.fromEntries(LATI.map(l => [l, { codici: [...cat[l].codici], divisione: cat[l].divisione?.n ?? 0 }])) as Record<Lato, { codici: string[]; divisione: number }>
     const riempimento = n.pezzi.find(p => p.tipo === 8510 || p.tipo === 8500)
     // Nodo riempimento (8650) che porta insieme fermavetri e vetro (TOPSLIDE): il vetro sta dentro
     // i fermavetri come in un nodo fermavetro (101-26G voce 3: 2026 x 2170 come FP PRO, non 2055 x 2210).
@@ -429,7 +436,7 @@ export function pezziECampi(
 
   const catEsterne: Catene = { sinistra: CATENA_VUOTA, alto: CATENA_VUOTA, destra: CATENA_VUOTA, basso: CATENA_VUOTA }
   albero.forEach(n => visita(n, { x0: 0, y0: 0, x1: misure.L, y1: misure.H }, false, catEsterne))
-  return { pezzi, campi, zone, ante: anteTrovate, bordi: bordiDaSemi(semi), bordiNonCollocati: [...new Set(nonCollocati)] }
+  return { pezzi, campi, zone, ante: anteTrovate, bordi: bordiDaSemi(semi), bordiNonCollocati: [...new Set(nonCollocati)], catene }
 }
 
 const somma = (v: number[]) => v.reduce((t, x) => t + x, 0)

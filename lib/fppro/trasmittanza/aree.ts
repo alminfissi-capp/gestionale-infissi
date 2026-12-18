@@ -6,6 +6,7 @@
 import type { SezioneProfilo } from '../dxf-sezione'
 import type { NodoStruttura } from '../strutture-xml'
 import { applicaAccostamenti, sceltaAccostamenti } from '../calcolo/accostamenti'
+import { componiAccostamenti, type CercaNodCoppia, type DizionarioCoppie } from '../calcolo/coppie'
 import { LARGHEZZE_PREDEFINITE, pezziECampi, type BordoSezione } from '../calcolo/geometria'
 import { alberoDellaVoce, codiceDaDxf, type InputVoce } from '../calcolo/voce'
 import { arrotonda } from './formula'
@@ -30,7 +31,15 @@ export type EsitoAree = AreeVoce | { bloccato: string[] }
 type InputAree = Pick<InputVoce, 'albero' | 'telai' | 'anta' | 'L' | 'H' | 'L0' | 'H0' | 'quote' | 'accostamenti' | 'pannelliScelti'> & {
   /** codice nodo del riempimento -> codice del vetro scelto in cantiere (assente = come la struttura) */
   vetriScelti?: Record<string, string>
+  /**
+   * Coppie di profili imparate dalle commesse (riga #coppie) e NOD profilo + profilo: una combinazione
+   * mai calcolata in FP PRO si compone a coppie (calcolo/coppie.ts). Assente = solo la variante esatta.
+   */
+  coppie?: { dizionario: DizionarioCoppie; nodProfili: CercaNodCoppia }
 }
+
+/** Avviso sulle voci composte a coppie: il certificato lo riporta nella pagina della trasmittanza */
+export const AVVISO_COMPOSTA = 'Combinazione mai calcolata in FP PRO: ante e vetri accostati a coppie di profili (NOD e commesse di FP PRO)'
 
 /** Valore NOD di una coppia profilo + riempimento (percorsi DXF come in FP PRO): nod.ts/valoreNod */
 export type CercaNod = (profilo: string, riempimento: string) => { valore: number } | { ambiguo: number[] } | null
@@ -119,14 +128,23 @@ export function areeVoce(input: InputAree, sezione: (codice: string) => SezioneP
 
   const conAnte = nodi.some(n => n.tipo === 8610 || n.tipo === 8620)
   const variante = sceltaAccostamenti(scelto, input.accostamenti)
-  if (conAnte && !variante) motivi.push('Struttura mai calcolata in FP PRO: calcolarla una volta in FP')
-  // Un telaio o un'anta diversi spostano le ante (accostamenti.ts): per la trasmittanza solo la variante esatta.
-  if (conAnte && variante && !variante.esatta) {
-    motivi.push('Questa combinazione di profili non e\' mai stata calcolata in FP PRO: calcolarla una volta in FP')
-  }
   if (motivi.length > 0) return { bloccato: [...new Set(motivi)] }
+  // Un telaio o un'anta diversi spostano le ante (accostamenti.ts): vale la variante esatta, altrimenti
+  // gli accostamenti si compongono a coppie di profili come fa FP PRO (calcolo/coppie.ts).
+  let accostamenti = variante?.esatta ? variante.nodi : null
+  const avvisi: string[] = []
+  if (conAnte && !accostamenti) {
+    const composti = input.coppie
+      ? componiAccostamenti(scelto, input, LARGHEZZE_PREDEFINITE, dxf => sezione(codiceDaDxf(dxf)), input.coppie.dizionario, input.coppie.nodProfili, nod)
+      : { mancanti: ['coppie di profili non disponibili'] }
+    if ('mancanti' in composti) {
+      return { bloccato: composti.mancanti.map(m => `Combinazione di profili mai calcolata in FP PRO: ${m}`) }
+    }
+    accostamenti = composti.nodi
+    avvisi.push(AVVISO_COMPOSTA)
+  }
 
-  const albero = variante ? applicaAccostamenti(scelto, variante.nodi) : scelto
+  const albero = accostamenti ? applicaAccostamenti(scelto, accostamenti) : scelto
   // Ogni anta battente deve avere le ante accostate da FP PRO: senza, pezziECampi le stimerebbe.
   // Le ante scorrevoli no: FP non scrive mai dove le mette (RealX assente nel JOB). Le misure dei vetri
   // restano quelle di FP (l'accostamento del vetro e' ricavato sulla stessa stima, che si compensa);
@@ -191,6 +209,6 @@ export function areeVoce(input: InputAree, sezione: (codice: string) => SezioneP
   const ag = arrotonda(agMm / 1e6, 6)
   return {
     ag, ap: 0, af: arrotonda(input.L * input.H / 1e6 - ag, 6), lg: arrotonda(lgMm / 1000, 6), lp: 0,
-    bordi, vetri: geo.campi.length, pannelli: 0, avvisi: [], ...(soloUfUniforme ? { soloUfUniforme } : {}),
+    bordi, vetri: geo.campi.length, pannelli: 0, avvisi, ...(soloUfUniforme ? { soloUfUniforme } : {}),
   }
 }

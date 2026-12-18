@@ -1,10 +1,12 @@
-// Coppie profilo + vetro/pannello dei NOD di FP PRO -> fp_nod_riempimenti (lib/fppro/nod.ts).
-// Si leggono soltanto GLASSES.NOD e PANELS.NOD dell'archivio (cartella NOD accanto a STR): li' stanno
-// i record dei riempimenti. Sola lettura dei file di FP PRO; si scrivono solo le righe nuove o cambiate.
+// Coppie dei NOD di FP PRO -> fp_nod_riempimenti (lib/fppro/nod.ts), cartella NOD accanto a STR.
+// Da GLASSES.NOD e PANELS.NOD le coppie profilo + vetro/pannello; dagli altri NOD (uno per serie) le
+// coppie profilo + profilo, col secondo profilo nella colonna riempimento: gli accostamenti delle ante
+// per le combinazioni mai calcolate (calcolo/coppie.ts). Sola lettura dei file di FP PRO; si scrivono
+// solo le righe nuove o cambiate.
 import { readFile, readdir } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { coppieNod } from '../../lib/fppro/nod.ts'
+import { coppieNod, coppieProfiliNod } from '../../lib/fppro/nod.ts'
 import { aBlocchi } from '../../lib/fppro/sync-tabelle.ts'
 import { log } from './log.ts'
 
@@ -30,10 +32,13 @@ export function raggruppaCoppie(file: { nome: string; coppie: { profilo: string;
 
 export async function sincronizzaNod(supabase: SupabaseClient, orgId: string, cartellaStrutture: string): Promise<{ coppie: number; scritte: number }> {
   const cartella = join(dirname(cartellaStrutture.replace(/[\\/]+$/, '')), 'NOD')
-  const nomi = (await readdir(cartella)).filter(f => FILE_NOD.has(f.toUpperCase()))
-  if (nomi.length === 0) throw new Error(`Nessun GLASSES.NOD / PANELS.NOD in ${cartella}`)
+  const tutti = (await readdir(cartella)).filter(f => /\.NOD$/i.test(f))
+  if (!tutti.some(f => FILE_NOD.has(f.toUpperCase()))) throw new Error(`Nessun GLASSES.NOD / PANELS.NOD in ${cartella}`)
   const letti = []
-  for (const nome of nomi) letti.push({ nome: nome.toUpperCase(), coppie: coppieNod(new Uint8Array(await readFile(join(cartella, nome)))) })
+  for (const nome of tutti) {
+    const b = new Uint8Array(await readFile(join(cartella, nome)))
+    letti.push({ nome: nome.toUpperCase(), coppie: FILE_NOD.has(nome.toUpperCase()) ? coppieNod(b) : coppieProfiliNod(b) })
+  }
   const coppie = raggruppaCoppie(letti)
 
   const esistenti = new Map<string, { id: string; valori: number[]; origine: string | null; presente: boolean }>()
@@ -63,6 +68,6 @@ export async function sincronizzaNod(supabase: SupabaseClient, orgId: string, ca
       .eq('organization_id', orgId).in('id', blocco)
     if (error) throw new Error(`fp_nod_riempimenti: ${error.message}`)
   }
-  log(`NOD riempimenti: ${coppie.size} coppie profilo + riempimento, ${daScrivere.length} scritte, ${assenti.length} non piu' presenti`)
+  log(`NOD: ${coppie.size} coppie (profilo + riempimento e profilo + profilo), ${daScrivere.length} scritte, ${assenti.length} non piu' presenti`)
   return { coppie: coppie.size, scritte: daScrivere.length }
 }

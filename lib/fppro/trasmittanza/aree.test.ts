@@ -118,7 +118,20 @@ describe('areeVoce: mai geometria stimata', () => {
   it('variante di accostamenti di un altra combinazione di profili: bloccata', () => {
     const { input, sezione } = conSezioni('170-26G')
     const r = areeVoce({ ...input, accostamenti: [{ ...input.accostamenti[0], profili: 'ALTRO,PROFILO' }] }, sezione, nodSlide80)
-    expect('bloccato' in r && r.bloccato.join()).toContain('combinazione di profili')
+    expect('bloccato' in r && r.bloccato.join()).toContain('Combinazione di profili mai calcolata')
+  })
+  it('combinazione mai calcolata con le coppie: il motivo dice quale coppia manca (scorrevole non componibile)', () => {
+    const { input, sezione } = conSezioni('170-26G')
+    const r = areeVoce({ ...input, accostamenti: [], coppie: { dizionario: {}, nodProfili: () => null } }, sezione, nodSlide80)
+    expect('bloccato' in r && r.bloccato.join()).toContain('Scorrevole: le ante scorrevoli non si compongono')
+  })
+  it('battente mai calcolato con le coppie dai NOD: composto, con l\'avviso', () => {
+    // Ekos: ogni profilo accostato a 12 nei NOD, fuga e luce delle ante dal dizionario.
+    const diz: Record<string, Record<string, number>> = {}
+    const r0 = areeVoce({ albero: ekos.albero, L: 1200, H: 1400, L0: 1200, H0: 1400, quote: {}, accostamenti: [], coppie: { dizionario: diz, nodProfili: () => ({ valore: 12 }) } }, vista50, () => ({ valore: -15 }))
+    // Senza fuga e luce nel dizionario resta bloccata, ma per quelle e non per gli accostamenti ai telai.
+    expect('bloccato' in r0 && r0.bloccato.join()).toMatch(/Fuga fra le ante|Luce dell'anta/)
+    expect('bloccato' in r0 && r0.bloccato.join()).not.toContain('mai accostati')
   })
   it('anta senza profili propri: bloccata', () => {
     const albero = structuredClone(ekos.albero)
