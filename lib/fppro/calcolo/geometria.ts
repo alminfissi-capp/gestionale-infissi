@@ -121,13 +121,46 @@ export interface AntaGeometria {
   zona: { x0: number; x1: number; y0: number; y1: number }
 }
 
+/**
+ * Sezione per la trasmittanza: la linea di profili fra un riempimento e il bordo esterno, o fra due
+ * riempimenti attraverso una divisione (anta + riporto + anta, montante...). Codici dall'esterno
+ * verso il riempimento (come FP PRO li salva: telaio, anta), o da un riempimento all'altro.
+ * Regola DEDOTTA dalle posizioni di FP PRO (termotrasmposizionesezione): da confermare sul banco.
+ */
+export interface BordoSezione { codici: string[]; lunghezza: number; larghezza: number; binario: number }
+
+/** Profili attraversati da un lato della zona verso l'esterno (o fino a una divisione). */
+interface Catena {
+  codici: string[]
+  viste: number[]
+  /** La catena parte da una divisione (n profili della divisione in testa) dalla parte 0 o 1 */
+  divisione: { id: string; parte: 0 | 1; n: number } | null
+  binario: number
+}
+type Catene = Record<Lato, Catena>
+const CATENA_VUOTA: Catena = { codici: [], viste: [], divisione: null, binario: 0 }
+interface SemiBordo { catena: Catena; da: number; a: number }
+
+/** Binario dell'anta scorrevole i di k: 1 interno, 3 esterno, 2 intermedio (DEDOTTO dai calcoli AL_SL65). */
+function binarioAnta(i: number, k: number): number {
+  if (k <= 1) return 0
+  if (i === 0) return 1
+  return i === k - 1 ? 3 : 2
+}
+
 export function pezziECampi(
   albero: NodoStruttura[],
   misure: { L: number; H: number; L0: number; H0: number; quote: Record<string, number> },
   larghezze: Larghezze,
   /** Misure vere del profilo di un pezzo (dal suo DXF); senza, valgono le larghezze predefinite */
   sezione: (dxf: string) => SezioneProfilo | null = () => null,
-): { pezzi: PezzoCalcolo[]; campi: CampoCalcolo[]; zone: Record<number, ZonaNodo>; ante: AntaGeometria[] } {
+): {
+  pezzi: PezzoCalcolo[]; campi: CampoCalcolo[]; zone: Record<number, ZonaNodo>; ante: AntaGeometria[]
+  /** Sezioni per la trasmittanza (lib/fppro/trasmittanza/aree.ts) */
+  bordi: BordoSezione[]
+  /** Profili di cui non si sa il lato (soglie, nodi sconosciuti): la trasmittanza si blocca */
+  bordiNonCollocati: string[]
+} {
   const pezzi: PezzoCalcolo[] = []
   // Misure della zona di ogni nodo: le regole dei kit (L, H, perimetro) si misurano sul nodo.
   const zone: Record<number, ZonaNodo> = {}
@@ -140,8 +173,15 @@ export function pezziECampi(
   const aletta = (p: PezzoStruttura) => sezione(p.dxf)?.aletta ?? 0
   const scalaX = misure.L0 > 0 ? misure.L / misure.L0 : 1
   const scalaY = misure.H0 > 0 ? misure.H / misure.H0 : 1
+  // Sezioni per la trasmittanza: non cambiano pezzi, campi e zone.
+  const semi: SemiBordo[] = []
+  const nonCollocati: string[] = []
+  const conPezzo = (c: Catena, p: PezzoStruttura): Catena =>
+    ({ ...c, codici: [...c.codici, codiceDxf(p.dxf)], viste: [...c.viste, sezione(p.dxf)?.vista ?? 0] })
+  const daDivisione = (id: string, parte: 0 | 1, profiliDivisione: PezzoStruttura[], binario: number): Catena =>
+    profiliDivisione.reduce(conPezzo, { ...CATENA_VUOTA, divisione: { id, parte, n: profiliDivisione.length }, binario })
 
-  const visita = (n: NodoStruttura, z: Zona, inFermavetro: boolean) => {
+  const visita = (n: NodoStruttura, z: Zona, inFermavetro: boolean, cat: Catene) => {
     if (larg(z) <= 0 || alt(z) <= 0) return
     zone[n.codice] = { L: larg(z), H: alt(z), zona: { ...z } }
     const riempimento = n.pezzi.find(p => p.tipo === 8510 || p.tipo === 8500)
@@ -158,6 +198,10 @@ export function pezziECampi(
       const h = acc ? alt(z) - acc.h : alt(z) - 2 * r
       if (l > 0 && h > 0) {
         campi.push({ codiceNodo: String(n.codice), tipo: riempimento.tipo === 8510 ? 'vetro' : 'pannello', dxf: riempimento.dxf, l, h, zona: { ...z } })
+        semi.push(
+          { catena: cat.sinistra, da: z.y0, a: z.y1 }, { catena: cat.destra, da: z.y0, a: z.y1 },
+          { catena: cat.alto, da: z.x0, a: z.x1 }, { catena: cat.basso, da: z.x0, a: z.x1 },
+        )
       }
     }
     const profili = n.pezzi.filter(p => p.tipo !== 8510 && p.tipo !== 8500)
@@ -193,8 +237,12 @@ export function pezziECampi(
         x0: z.x0 + spessore('sinistra'), x1: z.x1 - spessore('destra'),
         y0: z.y0 + spessore('basso'), y1: z.y1 - spessore('alto'),
       }
-      profili.filter(p => p.tipo !== 8050).forEach(p => aggiungi(p.dxf, p.tipo, larg(dentro)))
-      n.figli.forEach(f => visita(f, dentro, false))
+      profili.filter(p => p.tipo !== 8050).forEach(p => {
+        aggiungi(p.dxf, p.tipo, larg(dentro))
+        nonCollocati.push(codiceDxf(p.dxf))
+      })
+      const catTelaio = Object.fromEntries(LATI.map(l => [l, lato(l) ? conPezzo(cat[l], lato(l)) : cat[l]])) as Catene
+      n.figli.forEach(f => visita(f, dentro, false, catTelaio))
       return
     }
 
@@ -213,7 +261,10 @@ export function pezziECampi(
         const parte: Zona = traverso
           ? (primaParte ? { ...z, y1: Math.min(z.y1, asse - mezza) } : { ...z, y0: Math.max(z.y0, asse + mezza) })
           : (primaParte ? { ...z, x1: Math.min(z.x1, asse - mezza) } : { ...z, x0: Math.max(z.x0, asse + mezza) })
-        visita(f, parte, false)
+        const latoDivisione: Lato = traverso ? (primaParte ? 'alto' : 'basso') : (primaParte ? 'destra' : 'sinistra')
+        const catDiv: Catene = { ...cat }
+        catDiv[latoDivisione] = daDivisione(`d${n.codice}`, primaParte ? 0 : 1, conProfilo, 0)
+        visita(f, parte, false, catDiv)
       }
       return
     }
@@ -253,11 +304,31 @@ export function pezziECampi(
           .forEach((p, j) => aggiungi(p.dxf, p.tipo, j % 2 === 0 ? alt(ante[i]) : larg(ante[i])))
       }
       profili.filter(p => RIPORTI.has(p.tipo)).forEach(p => aggiungi(p.dxf, p.tipo, alt(z) + 2 * incasso))
+      // Sezioni: fra due ante vicine la "divisione" e' il riporto (se c'e'); i pezzi di ogni anta
+      // nell'ordine sinistra, alto, destra, basso (3 pezzi: senza il basso, sopra lo zoccolo). DEDOTTO.
+      const riporti = profili.filter(p => RIPORTI.has(p.tipo))
+      const catAnta = (i: number): Catene => {
+        const bin = n.tipo === 8620 && !unBinario ? binarioAnta(i, k) : cat.sinistra.binario
+        const rip = (j: number) => riporti.filter(p => p.indice === j || p.indice === j + 1)
+        const c: Catene = {
+          sinistra: i === 0 ? cat.sinistra : daDivisione(`a${n.codice}:${i - 1}`, 1, rip(i - 1), 0),
+          destra: i === k - 1 ? cat.destra : daDivisione(`a${n.codice}:${i}`, 0, rip(i), 0),
+          alto: cat.alto, basso: cat.basso,
+        }
+        for (const l of LATI) c[l] = { ...c[l], binario: bin }
+        const propri = profili.filter(p => !RIPORTI.has(p.tipo) && p.indice === i)
+        const lati: readonly Lato[] = propri.length === 3 ? ['sinistra', 'alto', 'destra'] : LATI
+        propri.forEach((p, j) => {
+          if (j < lati.length && propri.length >= 3) c[lati[j]] = conPezzo(c[lati[j]], p)
+          else nonCollocati.push(codiceDxf(p.dxf))
+        })
+        return c
+      }
       n.figli.forEach((f, i) => {
         const indice = Math.min(i, k - 1)
         const a = ante[indice]
         const w = vista(profili.find(p => !RIPORTI.has(p.tipo) && p.indice === indice), larghezze.anta)
-        visita(f, { x0: a.x0 + w, x1: a.x1 - w, y0: a.y0 + w, y1: a.y1 - w }, false)
+        visita(f, { x0: a.x0 + w, x1: a.x1 - w, y0: a.y0 + w, y1: a.y1 - w }, false, catAnta(indice))
       })
       return
     }
@@ -265,7 +336,8 @@ export function pezziECampi(
     if (n.tipo === 8180 || n.tipo === 8270 || fermavetriNelNodo) {
       // Fermavetro / fermapannello: 4 pezzi intorno al campo.
       profili.forEach((p, j) => aggiungi(p.dxf, p.tipo, j % 2 === 0 ? alt(z) : larg(z)))
-      n.figli.forEach(f => visita(f, z, true))
+      // Fermavetri: non entrano nelle sezioni della trasmittanza (FP PRO: telaio + anta).
+      n.figli.forEach(f => visita(f, z, true, cat))
       return
     }
 
@@ -276,7 +348,9 @@ export function pezziECampi(
       const mezza = vista(profili[0], larghezze.divisione) / 2
       for (const f of n.figli) {
         const sotto = f.y !== null && f.y < n.y
-        visita(f, sotto ? { ...z, y1: Math.min(z.y1, asse - mezza) } : { ...z, y0: Math.max(z.y0, asse + mezza) }, false)
+        const catDiv: Catene = { ...cat }
+        catDiv[sotto ? 'alto' : 'basso'] = daDivisione(`f${n.codice}`, sotto ? 0 : 1, profili, 0)
+        visita(f, sotto ? { ...z, y1: Math.min(z.y1, asse - mezza) } : { ...z, y0: Math.max(z.y0, asse + mezza) }, false, catDiv)
       }
       return
     }
@@ -284,7 +358,8 @@ export function pezziECampi(
     if (n.tipo === 8120) {
       // Zoccolo: in basso, sotto ai riempimenti.
       profili.forEach(p => aggiungi(p.dxf, p.tipo, larg(z)))
-      n.figli.forEach(f => visita(f, { ...z, y0: Math.min(z.y1, z.y0 + vista(profili[0], larghezze.zoccolo)) }, inFermavetro))
+      const catZoccolo = { ...cat, basso: profili.reduce(conPezzo, cat.basso) }
+      n.figli.forEach(f => visita(f, { ...z, y0: Math.min(z.y1, z.y0 + vista(profili[0], larghezze.zoccolo)) }, inFermavetro, catZoccolo))
       return
     }
 
@@ -293,7 +368,8 @@ export function pezziECampi(
       // (117-26G, 142-26G, 80-2026G: montanti = H - 319, vista di AS4865A 318,6).
       profili.forEach(p => aggiungi(p.dxf, p.tipo, larg(z)))
       const cassonetto = profili.length > 0 ? vista(profili[0], 0) : 0
-      n.figli.forEach(f => visita(f, { ...z, y1: Math.max(z.y0, z.y1 - cassonetto) }, inFermavetro))
+      profili.forEach(p => nonCollocati.push(codiceDxf(p.dxf)))
+      n.figli.forEach(f => visita(f, { ...z, y1: Math.max(z.y0, z.y1 - cassonetto) }, inFermavetro, cat))
       return
     }
 
@@ -303,8 +379,10 @@ export function pezziECampi(
     const latiProfili = latiDeiPezzi(n, profili)
     if (latiProfili) {
       const dentro = { ...z }
+      const catLati = { ...cat }
       profili.forEach((p, i) => {
         const l = latiProfili[i]
+        catLati[l] = conPezzo(catLati[l], p)
         aggiungi(p.dxf, p.tipo, verticale(l) ? alt(z) : larg(z))
         const v = vista(p, 0)
         if (l === 'sinistra') dentro.x0 += v
@@ -312,15 +390,64 @@ export function pezziECampi(
         else if (l === 'alto') dentro.y1 -= v
         else dentro.y0 += v
       })
-      n.figli.forEach(f => visita(f, dentro, inFermavetro))
+      n.figli.forEach(f => visita(f, dentro, inFermavetro, catLati))
       return
     }
 
     // Fasce, soglie e nodi sconosciuti: pezzi lunghi quanto la zona.
-    profili.forEach(p => aggiungi(p.dxf, p.tipo, larg(z)))
-    n.figli.forEach(f => visita(f, z, inFermavetro))
+    profili.forEach(p => {
+      aggiungi(p.dxf, p.tipo, larg(z))
+      if (p.dxf) nonCollocati.push(codiceDxf(p.dxf))
+    })
+    n.figli.forEach(f => visita(f, z, inFermavetro, cat))
   }
 
-  albero.forEach(n => visita(n, { x0: 0, y0: 0, x1: misure.L, y1: misure.H }, false))
-  return { pezzi, campi, zone, ante: anteTrovate }
+  const catEsterne: Catene = { sinistra: CATENA_VUOTA, alto: CATENA_VUOTA, destra: CATENA_VUOTA, basso: CATENA_VUOTA }
+  albero.forEach(n => visita(n, { x0: 0, y0: 0, x1: misure.L, y1: misure.H }, false, catEsterne))
+  return { pezzi, campi, zone, ante: anteTrovate, bordi: bordiDaSemi(semi), bordiNonCollocati: [...new Set(nonCollocati)] }
+}
+
+const somma = (v: number[]) => v.reduce((t, x) => t + x, 0)
+
+/**
+ * Sezioni dai lati dei riempimenti: verso il bordo esterno una per lato; attraverso una divisione
+ * si uniscono i lati delle due parti che si fronteggiano (per il tratto in comune), una volta sola.
+ */
+function bordiDaSemi(semi: SemiBordo[]): BordoSezione[] {
+  const bordi: BordoSezione[] = []
+  const perDivisione = new Map<string, SemiBordo[]>()
+  for (const s of semi) {
+    if (s.catena.divisione) {
+      const id = s.catena.divisione.id
+      perDivisione.set(id, [...(perDivisione.get(id) ?? []), s])
+    } else if (s.catena.codici.length > 0) {
+      bordi.push({ codici: s.catena.codici, lunghezza: s.a - s.da, larghezza: somma(s.catena.viste), binario: s.catena.binario })
+    }
+  }
+  for (const gruppo of perDivisione.values()) {
+    const prima = gruppo.filter(s => s.catena.divisione!.parte === 0)
+    const dopo = gruppo.filter(s => s.catena.divisione!.parte === 1)
+    const accoppiati = new Set<SemiBordo>()
+    for (const a of prima) {
+      for (const b of dopo) {
+        const comune = Math.min(a.a, b.a) - Math.max(a.da, b.da)
+        if (comune <= 0) continue
+        accoppiati.add(a).add(b)
+        const nd = a.catena.divisione!.n
+        const codici = [...[...a.catena.codici].reverse(), ...b.catena.codici.slice(nd)]
+        if (codici.length === 0) continue
+        bordi.push({
+          codici, lunghezza: comune,
+          larghezza: somma(a.catena.viste) + somma(b.catena.viste.slice(nd)),
+          binario: a.catena.binario === b.catena.binario ? a.catena.binario : 0,
+        })
+      }
+    }
+    // Lato di una divisione senza riempimento di fronte: la sua catena da sola.
+    for (const s of gruppo) {
+      if (accoppiati.has(s) || s.catena.codici.length === 0) continue
+      bordi.push({ codici: [...s.catena.codici].reverse(), lunghezza: s.a - s.da, larghezza: somma(s.catena.viste), binario: s.catena.binario })
+    }
+  }
+  return bordi
 }
