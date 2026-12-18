@@ -7,8 +7,8 @@ import { calcolaTrasmittanzaVoce, riepilogoRilievo, ufDaBordi, type EsitoVoceTra
 const aree: AreeVoce = {
   ag: 1.5, ap: 0, af: 0.5, lg: 5, lp: 0, vetri: 1, pannelli: 0, avvisi: [],
   bordi: [
-    { codici: ['T1', 'A1'], lunghezza: 1000, larghezza: 100, binario: 0 }, // 0,1 m²
-    { codici: ['A1', 'R1', 'A1'], lunghezza: 1000, larghezza: 300, binario: 0 }, // 0,3 m²
+    { codici: ['T1', 'A1'], lunghezza: 1000, larghezza: 100, binario: 0, lati: [], area: 0.1 },
+    { codici: ['A1', 'R1', 'A1'], lunghezza: 1000, larghezza: 300, binario: 0, lati: [], area: 0.3 },
   ],
 }
 const incroci: RigaIncrocio[] = [
@@ -38,7 +38,7 @@ describe('calcolaTrasmittanzaVoce', () => {
     expect(!r.ok && r.motivi.join()).toContain('Psi')
   })
   it('incrocio di serie: calcola con avviso', () => {
-    const r = calcolaTrasmittanzaVoce({ ...base, aree: { ...aree, bordi: [{ codici: ['T1', 'X9'], lunghezza: 1000, larghezza: 100, binario: 0 }] } })
+    const r = calcolaTrasmittanzaVoce({ ...base, aree: { ...aree, bordi: [{ codici: ['T1', 'X9'], lunghezza: 1000, larghezza: 100, binario: 0, lati: [], area: 0.1 }] } })
     if (!r.ok) throw new Error(r.motivi.join())
     expect(r.grandezze.uf).toBe(2.5)
     expect(r.avvisi.join()).toContain('di serie')
@@ -81,14 +81,14 @@ describe('riepilogoRilievo', () => {
 })
 
 describe('ufDaBordi', () => {
-  it('media pesata e incroci usati, senza Ug ne Psi', () => {
+  it('media pesata sulla parte dell Af di ogni sezione, senza Ug ne Psi', () => {
     const r = ufDaBordi(aree.bordi, () => 'S', incroci)
     expect(r.motivi).toEqual([])
     expect(r.uf).toBeCloseTo(1.9, 6)
     expect(r.incroci.map(i => i.uf)).toEqual([1.6, 2.0])
   })
   it('incrocio mancante: motivo, Uf null', () => {
-    const r = ufDaBordi([{ codici: ['Z1', 'Z2'], lunghezza: 1, larghezza: 1, binario: 0 }], () => 'ALTRA', incroci)
+    const r = ufDaBordi([{ codici: ['Z1', 'Z2'], binario: 0, area: 0.001 }], () => 'ALTRA', incroci)
     expect(r.uf).toBeNull()
     expect(r.motivi.join()).toContain('Z1')
   })

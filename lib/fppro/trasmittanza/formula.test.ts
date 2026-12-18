@@ -15,6 +15,17 @@ describe('calcolaUw (UNI EN ISO 10077-1, calcoli salvati in FP PRO)', () => {
     expect(r.denominatore).toBeCloseTo(1.82, 6)
     expect(r.uw).toBe(1.68)
   })
+  // 105-2024: FP salva il numeratore con l'Uf medio esatto, ma la Uw la calcola con l'Uf arrotondato a 2 decimali.
+  it('105-2024 voce 4: numeratore 10,361164 (Uf 1,4593627), Uw 1,20 (con Uf 1,46)', () => {
+    const r = calcolaUw({ ...zero, ag: 7.085142, ug: 1, af: 1.585858, uf: 1.4593627, lg: 16.028, psiG: 0.06 })
+    expect(r.numeratore).toBeCloseTo(10.361164, 6)
+    expect(r.uw).toBe(1.2)
+  })
+  it('105-2024 voce 13: numeratore 7,920585 (Uf 1,627287), Uw 1,33 (con Uf 1,63)', () => {
+    const r = calcolaUw({ ...zero, ag: 4.46591, ug: 1, af: 1.51409, uf: 1.627287, lg: 16.5136, psiG: 0.06 })
+    expect(r.numeratore).toBeCloseTo(7.920585, 6)
+    expect(r.uw).toBe(1.33)
+  })
 })
 
 describe('psiVetro', () => {

@@ -10,6 +10,7 @@ import { log } from './log.ts'
 import { sezioniProfili } from './sezioni-profili.ts'
 import { sincronizzaStrutture } from './sincronizza-strutture.ts'
 import { sincronizzaAccostamenti } from './sincronizza-accostamenti.ts'
+import { sincronizzaNod } from './sincronizza-nod.ts'
 import { join } from 'node:path'
 
 const BLOCCO = 500
@@ -100,6 +101,13 @@ export async function sincronizza(
       log(`Accostamenti non sincronizzati: ${e instanceof Error ? e.message : String(e)}`)
       esito.fp_accostamenti_errori = 1
     }
+  }
+  // Coppie profilo + riempimento dei NOD (trasmittanza): come gli accostamenti, un di piu'.
+  try {
+    esito.fp_nod_riempimenti = (await sincronizzaNod(supabase, orgId, cartellaStrutture)).coppie
+  } catch (e) {
+    log(`NOD riempimenti non sincronizzati: ${e instanceof Error ? e.message : String(e)}`)
+    esito.fp_nod_riempimenti_errori = 1
   }
   return esito
 }

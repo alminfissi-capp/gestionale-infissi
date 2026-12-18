@@ -9,43 +9,88 @@ import { applicaAccostamenti, sceltaAccostamenti } from '../calcolo/accostamenti
 import { LARGHEZZE_PREDEFINITE, pezziECampi, type BordoSezione } from '../calcolo/geometria'
 import { alberoDellaVoce, codiceDaDxf, type InputVoce } from '../calcolo/voce'
 import { arrotonda } from './formula'
+import { areePerBordo, type Rett } from './pesi-uf'
+
+/** Sezione con la sua parte dell'Af (m²) come la pesa FP PRO (pesi-uf.ts) */
+export type BordoPesato = BordoSezione & { area: number }
 
 export interface AreeVoce {
   ag: number; ap: number; af: number; lg: number; lp: number
-  bordi: BordoSezione[]
+  bordi: BordoPesato[]
   vetri: number; pannelli: number
   avvisi: string[]
 }
 export type EsitoAree = AreeVoce | { bloccato: string[] }
 
-type InputAree = Pick<InputVoce, 'albero' | 'telai' | 'anta' | 'L' | 'H' | 'L0' | 'H0' | 'quote' | 'accostamenti' | 'pannelliScelti'>
+type InputAree = Pick<InputVoce, 'albero' | 'telai' | 'anta' | 'L' | 'H' | 'L0' | 'H0' | 'quote' | 'accostamenti' | 'pannelliScelti'> & {
+  /** codice nodo del riempimento -> codice del vetro scelto in cantiere (assente = come la struttura) */
+  vetriScelti?: Record<string, string>
+}
+
+/** Valore NOD di una coppia profilo + riempimento (percorsi DXF come in FP PRO): nod.ts/valoreNod */
+export type CercaNod = (profilo: string, riempimento: string) => { valore: number } | { ambiguo: number[] } | null
 
 /**
- * Parte del vetro che FP PRO conta in vista, per lato: Ag = somma di (vetro - 2 x 15) x (vetro - 2 x 15)
- * sulle misure del vetro tagliato. Verificato al millesimo su 7 voci calcolate in FP PRO (105-2024:
- * 2 ante, 1 anta, anta + fisso, porta con sopraluce; serie AL_62UP, vetro 33.1/22/33.1).
- * DEDOTTO dai calcoli salvati: in FP PRO non e' scritto da nessuna parte che si sia trovata (database,
- * DXF di profili e vetri, NOD, configurazioni). Da riverificare su altre serie e altri vetri.
+ * Vetro sopra il profilo (valore NOD positivo, ante PLANET CVI): FP PRO conta in vista il vetro tagliato
+ * meno 15 mm per lato. Verificato su 5 voci (105-2024, AL_62UP CVI). DEDOTTO: in FP PRO non e' scritto da
+ * nessuna parte che si sia trovata. Col valore negativo (vetro dentro il profilo) vale invece la luce del NOD.
  */
 export const INCASSO_VETRO_FP = 15
 
-/** Ag (m²) e Lg (m) dei vetri dalle misure di taglio, come FP PRO; Lg sulla stessa parte in vista (UNI EN ISO 10077-1). */
-export function areaVetroFp(vetri: { l: number; h: number }[]): { ag: number; lg: number } {
-  let ag = 0, lg = 0
-  for (const v of vetri) {
-    const l = v.l - 2 * INCASSO_VETRO_FP
-    const h = v.h - 2 * INCASSO_VETRO_FP
-    ag += l * h
-    lg += 2 * (l + h)
-  }
-  return { ag: arrotonda(ag / 1e6, 6), lg: arrotonda(lg / 1000, 6) }
+/**
+ * Ag e Lg di un vetro come FP PRO (mm² e mm). vetro = misure di taglio col vetro della struttura;
+ * nodStruttura / nodScelto = valore NOD del profilo che lo tiene col vetro della struttura e con quello
+ * scelto. La luce non cambia col vetro (luce = vetro + 2 x valore); il vetro scelto si taglia sulla luce.
+ * Lg = perimetro della luce; Ag = area della luce, o vetro meno INCASSO_VETRO_FP per lato se il vetro sta
+ * sopra il profilo. Verificato su 13 voci calcolate in FP PRO con Psi (105-2024).
+ */
+export function misureVetroFp(vetro: { l: number; h: number }, nodStruttura: number, nodScelto: number): { ag: number; lg: number; luceL: number; luceH: number } {
+  const luceL = vetro.l + 2 * nodStruttura
+  const luceH = vetro.h + 2 * nodStruttura
+  const tagliatoL = luceL - 2 * nodScelto
+  const tagliatoH = luceH - 2 * nodScelto
+  const ag = nodScelto < 0 ? luceL * luceH : (tagliatoL - 2 * INCASSO_VETRO_FP) * (tagliatoH - 2 * INCASSO_VETRO_FP)
+  return { ag, lg: 2 * (luceL + luceH), luceL, luceH }
 }
 
 const tutti = (nodi: NodoStruttura[]): NodoStruttura[] => nodi.flatMap(n => [n, ...tutti(n.figli)])
 const RIEMPIMENTI = new Set([8510, 8500])
 const RIPORTI = new Set([8150, 8210, 8240, 8250])
+const FERMAVETRI = new Set([8180, 8270])
 
-export function areeVoce(input: InputAree, sezione: (codice: string) => SezioneProfilo | null): EsitoAree {
+/**
+ * Profili che tengono il riempimento del nodo: il fermavetro (nel nodo o in un nodo fermavetro sopra),
+ * altrimenti i profili dell'anta che lo contiene. Null se il vetro sta nel telaio o fra traversi senza
+ * fermavetro: quel caso non e' ancora verificato su FP PRO.
+ */
+export function profiliCheTengonoIlVetro(albero: NodoStruttura[], codiceNodo: string): string[] | null {
+  const cerca = (nodi: NodoStruttura[], catena: { nodo: NodoStruttura; figlio: number }[]): { nodo: NodoStruttura; figlio: number }[] | null => {
+    for (let i = 0; i < nodi.length; i++) {
+      const n = nodi[i]
+      if (String(n.codice) === codiceNodo) return [...catena, { nodo: n, figlio: -1 }]
+      const r = cerca(n.figli, [...catena, { nodo: n, figlio: i }])
+      if (r) return r
+    }
+    return null
+  }
+  const catena = cerca(albero, [])
+  if (!catena) return null
+  const dxfDi = (pezzi: NodoStruttura['pezzi']) => [...new Set(pezzi.map(p => p.dxf.toUpperCase()))]
+  for (let j = catena.length - 1; j >= 0; j--) {
+    const { nodo, figlio } = catena[j]
+    const fermavetri = nodo.pezzi.filter(p => p.dxf && FERMAVETRI.has(p.tipo))
+    if (fermavetri.length > 0) return dxfDi(fermavetri)
+    if (nodo.tipo === 8610 || nodo.tipo === 8620) {
+      const indice = Math.min(Math.max(0, figlio), Math.max(1, nodo.elementi) - 1)
+      const anta = nodo.pezzi.filter(p => p.dxf && p.indice === indice && !RIEMPIMENTI.has(p.tipo) && !RIPORTI.has(p.tipo))
+      return anta.length > 0 ? dxfDi(anta) : null
+    }
+    if (nodo.tipo === 8600) return null
+  }
+  return null
+}
+
+export function areeVoce(input: InputAree, sezione: (codice: string) => SezioneProfilo | null, nod: CercaNod): EsitoAree {
   const scelto = alberoDellaVoce(input)
   const nodi = tutti(scelto)
   const motivi: string[] = []
@@ -92,10 +137,42 @@ export function areeVoce(input: InputAree, sezione: (codice: string) => SezioneP
   if (geo.campi.some(pannello)) {
     return { bloccato: ['Voce con pannelli: l\'area del pannello come la conta FP PRO non e\' ancora verificata'] }
   }
-  // Vetri dalle misure di taglio (mai la zona fra i profili): Af = L x H - Ag, come FP PRO.
-  const { ag, lg } = areaVetroFp(geo.campi)
+  // Vetri come FP PRO: luce dal NOD del profilo che tiene il vetro (misureVetroFp). Af = L x H - Ag.
+  let agMm = 0, lgMm = 0
+  const luci: Rett[] = []
+  const valore = (profilo: string, vetro: string): number | string => {
+    const v = nod(profilo, vetro)
+    if (!v) return `Coppia ${codiceDaDxf(profilo)} + vetro ${codiceDaDxf(vetro)} assente nei NOD di FP PRO`
+    if ('ambiguo' in v) return `Coppia ${codiceDaDxf(profilo)} + vetro ${codiceDaDxf(vetro)} con valori diversi nei NOD di FP PRO (${v.ambiguo.join(' / ')})`
+    return v.valore
+  }
+  for (const c of geo.campi) {
+    const tengono = profiliCheTengonoIlVetro(albero, c.codiceNodo)
+    if (!tengono) { motivi.push('Vetro tenuto dal telaio o da un traverso senza fermavetro: non ancora gestito'); continue }
+    const vetroStruttura = c.dxf.toUpperCase()
+    const scelto = input.vetriScelti?.[c.codiceNodo]
+    const vetroScelto = scelto ? `GLASSES\\${scelto}.DXF`.toUpperCase() : vetroStruttura
+    const vs = tengono.map(p => valore(p, vetroStruttura))
+    const vn = tengono.map(p => valore(p, vetroScelto))
+    const errori = [...vs, ...vn].filter((x): x is string => typeof x === 'string')
+    if (errori.length > 0) { motivi.push(...errori); continue }
+    const unico = (l: (number | string)[]) => (new Set(l).size === 1 ? (l[0] as number) : null)
+    const ns = unico(vs), nn = unico(vn)
+    if (ns === null || nn === null) { motivi.push(`Vetro tenuto da profili con valori NOD diversi (${tengono.map(codiceDaDxf).join(', ')})`); continue }
+    const m = misureVetroFp(c, ns, nn)
+    agMm += m.ag
+    lgMm += m.lg
+    // Luce al centro della zona del vetro (le zone sono quelle di FP PRO, accostamenti compresi).
+    const cx = (c.zona.x0 + c.zona.x1) / 2, cy = (c.zona.y0 + c.zona.y1) / 2
+    luci.push({ x0: cx - m.luceL / 2, x1: cx + m.luceL / 2, y0: cy - m.luceH / 2, y1: cy + m.luceH / 2 })
+  }
+  if (motivi.length > 0) return { bloccato: [...new Set(motivi)] }
+  const pesi = areePerBordo(input.L, input.H, luci, geo.bordi)
+  if (!Array.isArray(pesi)) return { bloccato: [pesi.bloccato] }
+  const bordi = geo.bordi.map((b, i) => ({ ...b, area: arrotonda(pesi[i] / 1e6, 9) }))
+  const ag = arrotonda(agMm / 1e6, 6)
   return {
-    ag, ap: 0, af: arrotonda(input.L * input.H / 1e6 - ag, 6), lg, lp: 0,
-    bordi: geo.bordi, vetri: geo.campi.length, pannelli: 0, avvisi: [],
+    ag, ap: 0, af: arrotonda(input.L * input.H / 1e6 - ag, 6), lg: arrotonda(lgMm / 1000, 6), lp: 0,
+    bordi, vetri: geo.campi.length, pannelli: 0, avvisi: [],
   }
 }
