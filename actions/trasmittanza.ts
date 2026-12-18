@@ -16,7 +16,7 @@ import type { SezioneProfilo } from '@/lib/fppro/dxf-sezione'
 import { areeVoce } from '@/lib/fppro/trasmittanza/aree'
 import { parametriVoce, type ParametriVetro, type RigaPsi } from '@/lib/fppro/trasmittanza/formula'
 import type { RigaIncrocio } from '@/lib/fppro/trasmittanza/incroci'
-import { leggiOverride, leggiParametri, normaComune, zonaProposta, type ParametriRilievoT } from '@/lib/fppro/trasmittanza/parametri'
+import { leggiOverride, leggiParametri, normaComune, zonaDelCertificato, zonaProposta, type ParametriRilievoT } from '@/lib/fppro/trasmittanza/parametri'
 import { calcolaTrasmittanzaVoce, motiviStampa, type EsitoVoceTrasmittanza, type VoceRilievoT } from '@/lib/fppro/trasmittanza/voce'
 import { STAMPA_CERTIFICATI_ATTIVA } from '@/lib/fppro/trasmittanza/stato'
 import { creaFotografia, differenzeDaOggi, type FotografiaCertificati, type VoceDaFotografare } from '@/lib/fppro/trasmittanza/fotografia'
@@ -45,6 +45,8 @@ export interface DatiTrasmittanze {
   parametri: ParametriRilievoT
   voci: VoceTrasmittanza[]
   zonaProposta: Zona | null
+  /** Zona del certificato: scelta a mano o dal comune salvato (mai dalla sola scheda cliente) */
+  zona: Zona | null
   stampa: { attiva: boolean; motivi: string[] }
   /** sincronizzato_at piu' recente dei dati termici usati (incroci, Psi) */
   sincronizzazione: string
@@ -159,10 +161,10 @@ async function caricaTrasmittanze(supabase: Supabase, orgId: string, rilievoId: 
     }
   }
   const esiti = risultato.filter(v => v.fp).map(v => v.esito!)
-  const zona = parametri.zona ?? proposta ?? undefined
+  const zona = zonaDelCertificato(parametri, proposta)
   return {
-    cliente, parametri, voci: risultato, zonaProposta: proposta, sincronizzazione,
-    stampa: { attiva: STAMPA_CERTIFICATI_ATTIVA, motivi: motiviStampa({ ...parametri, zona }, esiti, STAMPA_CERTIFICATI_ATTIVA) },
+    cliente, parametri, voci: risultato, zonaProposta: proposta, zona, sincronizzazione,
+    stampa: { attiva: STAMPA_CERTIFICATI_ATTIVA, motivi: motiviStampa({ ...parametri, zona: zona ?? undefined }, esiti, STAMPA_CERTIFICATI_ATTIVA) },
   }
 }
 
@@ -227,13 +229,13 @@ export async function emettiCertificati(rilievoId: string): Promise<{ id: string
     const dati = await caricaTrasmittanze(supabase, orgId, rilievoId)
     if ('errore' in dati) return dati
     if (dati.stampa.motivi.length > 0) return { errore: dati.stampa.motivi.join('. ') }
-    const zona = dati.parametri.zona ?? dati.zonaProposta
+    const zona = dati.zona
     if (!zona) return { errore: 'Manca la zona climatica' }
     const voci: VoceDaFotografare[] = []
     for (const v of dati.voci) {
       if (!v.fp) continue
       if (!v.esito?.ok || !v.parametri) return { errore: `Voce ${v.numero} non calcolabile` }
-      voci.push({ numero: v.numero, descrizione: v.descrizione, serie: v.serie, L: v.L, H: v.H, quantita: v.quantita, esito: v.esito, parametri: v.parametri })
+      voci.push({ voceId: v.id, numero: v.numero, descrizione: v.descrizione, serie: v.serie, L: v.L, H: v.H, quantita: v.quantita, esito: v.esito, parametri: v.parametri })
     }
     const impostazioni = await getSettings()
     const fotografia = creaFotografia({
@@ -274,9 +276,8 @@ export async function getCertificato(p: { id?: string; rilievoId: string }): Pro
     let differenze: string[] = []
     try {
       const oggi = await caricaTrasmittanze(supabase, orgId, p.rilievoId)
-      if (!('errore' in oggi)) {
-        differenze = differenzeDaOggi(fotografia, new Map(oggi.voci.filter(v => v.esito).map(v => [v.numero, v.esito!])))
-      }
+      if ('errore' in oggi) differenze = [`Ricalcolo di oggi non riuscito (${oggi.errore}): impossibile confrontare`]
+      else differenze = differenzeDaOggi(fotografia, oggi.voci.filter(v => v.esito).map(v => ({ voceId: v.id, numero: v.numero, esito: v.esito! })))
     } catch {
       differenze = ['Ricalcolo di oggi non riuscito: impossibile confrontare']
     }

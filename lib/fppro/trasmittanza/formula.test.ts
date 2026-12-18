@@ -31,6 +31,12 @@ describe('psiVetro', () => {
 
 describe('leggiUg', () => {
   it('accetta la virgola', () => expect(leggiUg('1,1')).toBe(1.1))
+  it('fuori dai valori possibili (0,3-6): 11 al posto di 1,1 non vale', () => {
+    expect(leggiUg('11')).toBeNull()
+    expect(leggiUg('0,2')).toBeNull()
+    expect(leggiUg('0,5')).toBe(0.5)
+    expect(leggiUg('5,8')).toBe(5.8)
+  })
   it('vuoto, zero, negativo e testo non valgono', () => {
     for (const t of ['', '  ', '0', '-1', 'abc']) expect(leggiUg(t)).toBeNull()
   })

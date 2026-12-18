@@ -42,18 +42,18 @@ const conSezioni = (nome: string) => {
 }
 
 describe('areeVoce', () => {
-  it('170-26G scorrevole: Ag + Af = L x H, 2 vetri, perimetro dei vetri', () => {
+  it('170-26G senza posizioni reali delle ante nel JOB: bloccata, non stimata', () => {
+    const { input, sezione } = conSezioni('170-26G')
+    const r = areeVoce(input, sezione)
+    expect('bloccato' in r && r.bloccato.join()).toContain('accostamenti')
+  })
+  it('170-26G con le ante accostate: Ag + Af = L x H, binari diversi, bordo centrale binario 0', () => {
     const { dati, input, sezione } = conSezioni('170-26G')
-    const r = areeVoce(input, sezione) as AreeVoce
+    const nodi = { '10': { ante: { sx: 0, dx: 0, basso: 0, alto: 0, fuga: -90 } } }
+    const r = areeVoce({ ...input, accostamenti: [{ profili: input.accostamenti[0].profili, nodi }] }, sezione) as AreeVoce
     expect('bloccato' in r).toBe(false)
     expect(r.ag + r.ap + r.af).toBeCloseTo(dati.l * dati.h / 1e6, 6)
     expect(r.vetri).toBe(2)
-    expect(r.ag).toBeGreaterThan(2.5)
-    expect(r.lg).toBeGreaterThan(10)
-  })
-  it('170-26G: ante scorrevoli su binari diversi, bordo centrale binario 0', () => {
-    const { input, sezione } = conSezioni('170-26G')
-    const r = areeVoce(input, sezione) as AreeVoce
     const binari = new Set(r.bordi.filter(b => b.codici[0].startsWith('TT8002')).map(b => b.binario))
     expect(binari).toEqual(new Set([1, 3]))
     expect(r.bordi.filter(b => b.codici.filter(c => c === 'TT8011').length === 2).map(b => b.binario)).toEqual([0])
@@ -75,5 +75,27 @@ describe('areeVoce', () => {
   it('struttura con ante mai calcolata in FP: bloccata', () => {
     const r = areeVoce({ albero: ekos.albero, L: 1200, H: 1400, L0: 1200, H0: 1400, quote: {}, accostamenti: [] }, vista50)
     expect('bloccato' in r && r.bloccato.join()).toContain('mai calcolata')
+  })
+})
+
+describe('areeVoce: mai geometria stimata', () => {
+  it('nodo anta senza accostamento nella variante: bloccata', () => {
+    const { input, sezione } = conSezioni('170-26G')
+    const nodi = { ...input.accostamenti[0].nodi }
+    for (const k of Object.keys(nodi)) if (nodi[k].ante) delete nodi[k]
+    const r = areeVoce({ ...input, accostamenti: [{ profili: input.accostamenti[0].profili, nodi }] }, sezione)
+    expect('bloccato' in r && r.bloccato.join()).toContain('accostament')
+  })
+  it('variante di accostamenti di un altra combinazione di profili: bloccata', () => {
+    const { input, sezione } = conSezioni('170-26G')
+    const r = areeVoce({ ...input, accostamenti: [{ ...input.accostamenti[0], profili: 'ALTRO,PROFILO' }] }, sezione)
+    expect('bloccato' in r && r.bloccato.join()).toContain('combinazione di profili')
+  })
+  it('anta senza profili propri: bloccata', () => {
+    const albero = structuredClone(ekos.albero)
+    const anta = albero[0].figli[0]
+    anta.pezzi = anta.pezzi.filter(p => p.indice !== 1 || p.tipo === 8150)
+    const r = areeVoce({ albero, L: 1200, H: 1400, L0: 1200, H0: 1400, quote: {}, accostamenti: [] }, vista50)
+    expect('bloccato' in r && r.bloccato.join()).toContain('Anta 2')
   })
 })

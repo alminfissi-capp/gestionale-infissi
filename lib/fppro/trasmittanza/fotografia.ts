@@ -11,6 +11,8 @@ import type { EsitoVoceTrasmittanza } from './voce'
 type EsitoOk = Extract<EsitoVoceTrasmittanza, { ok: true }>
 
 export interface VoceDaFotografare {
+  /** Id della voce del rilievo: il confronto con oggi si fa su questo, non sulla posizione */
+  voceId: string
   numero: number; descrizione: string; serie: string; L: number; H: number; quantita: number
   esito: EsitoOk; parametri: ParametriVetro
 }
@@ -52,13 +54,23 @@ export function creaFotografia(a: {
 
 const due = (n: number) => n.toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
-/** Voci il cui Uw ricalcolato oggi e' diverso da quello stampato (per numero di voce). */
-export function differenzeDaOggi(f: FotografiaCertificati, oggi: Map<number, EsitoVoceTrasmittanza>): string[] {
+/**
+ * Differenze fra il certificato emesso e un ricalcolo di oggi, per voce (id): Uw diverso, voce non piu'
+ * calcolabile o eliminata, voce FP aggiunta dopo l'emissione.
+ */
+export function differenzeDaOggi(
+  f: FotografiaCertificati,
+  oggi: { voceId: string; numero: number; esito: EsitoVoceTrasmittanza }[],
+): string[] {
   const out: string[] = []
+  const perId = new Map(oggi.map(o => [o.voceId, o]))
   for (const v of f.voci) {
-    const e = oggi.get(v.numero)
-    if (!e || !e.ok) out.push(`Voce ${v.numero}: oggi non calcolabile`)
-    else if (e.uw !== v.esito.uw) out.push(`Voce ${v.numero}: oggi ${due(e.uw)} invece di ${due(v.esito.uw)}`)
+    const o = perId.get(v.voceId)
+    if (!o) out.push(`Voce ${v.numero}: eliminata dal rilievo dopo l'emissione`)
+    else if (!o.esito.ok) out.push(`Voce ${o.numero}: oggi non calcolabile`)
+    else if (o.esito.uw !== v.esito.uw) out.push(`Voce ${o.numero}: oggi ${due(o.esito.uw)} invece di ${due(v.esito.uw)}`)
   }
+  const emesse = new Set(f.voci.map(v => v.voceId))
+  for (const o of oggi) if (!emesse.has(o.voceId)) out.push(`Voce ${o.numero}: aggiunta dopo l'emissione, non e' nel certificato`)
   return out
 }

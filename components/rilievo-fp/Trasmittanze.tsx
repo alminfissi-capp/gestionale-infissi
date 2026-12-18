@@ -14,6 +14,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { emettiCertificati, salvaParametriTrasmittanza, salvaTrasmittanzaVoce, type DatiTrasmittanze, type VoceTrasmittanza } from '@/actions/trasmittanza'
 import { leggiUg } from '@/lib/fppro/trasmittanza/formula'
 import { ZONE, esitoLimite, type Zona } from '@/lib/fppro/trasmittanza/limiti'
+import { parametriUguali } from '@/lib/fppro/trasmittanza/parametri'
 import { nomeCliente } from './ElencoRilievi'
 
 const due = (n: number) => n.toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
@@ -56,7 +57,7 @@ function FinestraVetroVoce({ voce, onChiudi }: { voce: VoceTrasmittanza; onChiud
           <label className="block text-sm">Ug della vetrocamera (W/m²K)
             <Input className="mt-1 w-32" inputMode="decimal" value={ug} onChange={e => setUg(e.target.value)} />
           </label>
-          {ug.trim() !== '' && valore === null && <p className="text-sm text-red-700">Ug non valido: scrivere un numero maggiore di 0, es. 1,1</p>}
+          {ug.trim() !== '' && valore === null && <p className="text-sm text-red-700">Ug non valido: scrivere un numero fra 0,3 e 6, es. 1,1</p>}
           <Spunta id="voce-basso" label="Vetro basso emissivo" checked={basso} onChange={setBasso} />
           <Spunta id="voce-canalina" label="Canalina calda (bordo caldo)" checked={canalina} onChange={setCanalina} />
         </div>
@@ -77,24 +78,28 @@ export default function Trasmittanze({ rilievoId, dati }: { rilievoId: string; d
   const [ug, setUg] = useState(testoUg(p.ug))
   const [basso, setBasso] = useState(p.bassoEmissivo ?? false)
   const [canalina, setCanalina] = useState(p.canalinaCalda ?? false)
-  const [comune, setComune] = useState(p.comune ?? dati.cliente.citta ?? '')
+  const [comune, setComune] = useState(p.comune ?? '')
   const [zona, setZona] = useState<Zona | ''>(p.zona ?? '')
   const [inCorso, setInCorso] = useState<'salva' | 'stampa' | null>(null)
   const [voceAperta, setVoceAperta] = useState<VoceTrasmittanza | null>(null)
 
   const valoreUg = leggiUg(ug)
-  const zonaUsata = (zona || dati.zonaProposta) as Zona | null
+  // Limite ed esito a video dai valori SALVATI: sono quelli che andranno nel certificato.
+  const zonaUsata = dati.zona
+  const modulo = {
+    ...(valoreUg !== null ? { ug: valoreUg } : {}), bassoEmissivo: basso, canalinaCalda: canalina,
+    ...(comune.trim() ? { comune: comune.trim() } : {}), ...(zona ? { zona } : {}),
+  }
+  const modificato = !parametriUguali(dati.parametri, modulo) || (ug.trim() !== '' && valoreUg === null)
+  const inVerifica = !dati.stampa.attiva
   const vociFp = dati.voci.filter(v => v.fp)
   const nonComprese = dati.voci.filter(v => !v.fp)
 
   const salva = async () => {
-    if (ug.trim() !== '' && valoreUg === null) { toast.error('Ug non valido: scrivere un numero maggiore di 0, es. 1,1'); return }
+    if (ug.trim() !== '' && valoreUg === null) { toast.error('Ug non valido: scrivere un numero fra 0,3 e 6, es. 1,1'); return }
     setInCorso('salva')
     try {
-      const r = await salvaParametriTrasmittanza(rilievoId, {
-        ...(valoreUg !== null ? { ug: valoreUg } : {}), bassoEmissivo: basso, canalinaCalda: canalina,
-        ...(comune.trim() ? { comune: comune.trim() } : {}), ...(zona ? { zona } : {}),
-      })
+      const r = await salvaParametriTrasmittanza(rilievoId, modulo)
       if ('errore' in r) { toast.error(r.errore); return }
       toast.success('Salvato')
       router.refresh()
@@ -134,11 +139,16 @@ export default function Trasmittanze({ rilievoId, dati }: { rilievoId: string; d
             <Spunta id="ril-canalina" label="Canalina calda (bordo caldo)" checked={canalina} onChange={setCanalina} />
           </div>
           <label className="text-sm">Comune del cantiere
-            <Input className="mt-1 w-48" value={comune} onChange={e => setComune(e.target.value)} />
+            <Input className="mt-1 w-48" value={comune} placeholder={dati.cliente.citta ?? ''} onChange={e => setComune(e.target.value)} />
+            {!comune && dati.cliente.citta && (
+              <button type="button" className="block text-xs text-blue-700 underline" onClick={() => setComune(dati.cliente.citta ?? '')}>
+                Usa la città della scheda cliente ({dati.cliente.citta}) se è il cantiere
+              </button>
+            )}
           </label>
           <label className="text-sm">Zona climatica
             <select className="mt-1 block h-10 rounded-md border bg-background px-2" value={zona} onChange={e => setZona(e.target.value as Zona | '')}>
-              <option value="">{dati.zonaProposta ? `Dal comune (${dati.zonaProposta})` : 'Scegli'}</option>
+              <option value="">{p.comune && dati.zonaProposta ? `Dal comune (${dati.zonaProposta})` : 'Scegli'}</option>
               {ZONE.map(z => <option key={z} value={z}>{z}</option>)}
             </select>
           </label>
@@ -146,8 +156,9 @@ export default function Trasmittanze({ rilievoId, dati }: { rilievoId: string; d
             {inCorso === 'salva' && <Loader2 className="mr-2 size-4 animate-spin" />}Salva e ricalcola
           </Button>
         </div>
-        {ug.trim() !== '' && valoreUg === null && <p className="text-sm text-red-700">Ug non valido: scrivere un numero maggiore di 0, es. 1,1</p>}
-        {!zonaUsata && <p className="text-sm text-amber-700">Comune non trovato nella tabella di FP PRO: scegliere la zona a mano.</p>}
+        {ug.trim() !== '' && valoreUg === null && <p className="text-sm text-red-700">Ug non valido: scrivere un numero fra 0,3 e 6, es. 1,1</p>}
+        {p.comune && !dati.zonaProposta && !p.zona && <p className="text-sm text-amber-700">Comune non trovato nella tabella di FP PRO: scegliere la zona a mano.</p>}
+        {modificato && <p className="text-sm text-amber-700">Modifiche non salvate: premere &quot;Salva e ricalcola&quot;.</p>}
       </section>
 
       <div className="overflow-x-auto rounded-lg border">
@@ -175,6 +186,7 @@ export default function Trasmittanze({ rilievoId, dati }: { rilievoId: string; d
                     {e?.ok ? (
                       <>
                         <span className="font-semibold">{due(e.uw)}</span> W/m²K
+                        {inVerifica && <div className="text-xs text-amber-700">in verifica: non comunicarlo ancora</div>}
                         {limite && (
                           <div className={limite.rispettato ? 'text-xs text-green-700' : 'text-xs text-red-700'}>
                             limite {zonaUsata} {due(limite.limite)}: {limite.rispettato ? 'rispettato' : 'NON rispettato'}
@@ -201,9 +213,10 @@ export default function Trasmittanze({ rilievoId, dati }: { rilievoId: string; d
       )}
 
       <section className="space-y-2">
-        <Button className="h-11 gap-2" disabled={!dati.stampa.attiva || dati.stampa.motivi.length > 0 || inCorso !== null} onClick={() => void stampa()}>
+        <Button className="h-11 gap-2" disabled={!dati.stampa.attiva || dati.stampa.motivi.length > 0 || modificato || inCorso !== null} onClick={() => void stampa()}>
           {inCorso === 'stampa' ? <Loader2 className="size-4 animate-spin" /> : <Printer className="size-4" />}Stampa certificati
         </Button>
+        {modificato && <p className="text-sm text-amber-700">Salvare le modifiche prima di stampare.</p>}
         {dati.stampa.motivi.length > 0 && <ul className="list-disc pl-4 text-sm text-amber-700">{dati.stampa.motivi.map(m => <li key={m}>{m}</li>)}</ul>}
       </section>
 

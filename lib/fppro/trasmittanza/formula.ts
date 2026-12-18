@@ -32,12 +32,18 @@ export function psiVetro(righe: RigaPsi[], materiale: number, bassoEmissivo: boo
 
 export interface ParametriVetro { ug: number; bassoEmissivo: boolean; canalinaCalda: boolean }
 
-/** Ug scritto a mano: accetta la virgola; null se vuoto, non numerico o non positivo. */
+/** Ug possibili di una vetrocamera o di un vetro (W/m²K): fuori, quasi sempre la virgola dimenticata. */
+export const UG_MIN = 0.3
+export const UG_MAX = 6
+
+export const ugValido = (n: number) => Number.isFinite(n) && n >= UG_MIN && n <= UG_MAX
+
+/** Ug scritto a mano: accetta la virgola; null se vuoto, non numerico o fuori da 0,3-6. */
 export function leggiUg(testo: string): number | null {
   const s = testo.trim().replace(',', '.')
   if (s === '' || !/^\d*\.?\d+$/.test(s)) return null
   const n = Number(s)
-  return Number.isFinite(n) && n > 0 ? n : null
+  return ugValido(n) ? n : null
 }
 
 /** Parametri della voce: vince la voce campo per campo sul rilievo. Senza Ug: null. */
@@ -46,7 +52,7 @@ export function parametriVoce(
   voce: Partial<ParametriVetro> | null,
 ): ParametriVetro | null {
   const ug = voce?.ug ?? rilievo?.ug
-  if (ug === undefined || ug === null || !(ug > 0)) return null
+  if (ug === undefined || ug === null || !ugValido(ug)) return null
   return {
     ug,
     bassoEmissivo: voce?.bassoEmissivo ?? rilievo?.bassoEmissivo ?? false,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { leggiParametri, zonaProposta } from './parametri'
+import { leggiParametri, parametriUguali, zonaDelCertificato, zonaProposta } from './parametri'
 import { motiviStampa, type EsitoVoceTrasmittanza } from './voce'
 
 const ok = { ok: true } as EsitoVoceTrasmittanza
@@ -33,4 +33,20 @@ describe('leggiParametri', () => {
   })
   it('Ug zero o negativo: tolto', () => expect(leggiParametri({ ug: 0, zona: 'E' })).toEqual({ zona: 'E' }))
   it('null: vuoto', () => expect(leggiParametri(null)).toEqual({}))
+})
+
+describe('zonaDelCertificato', () => {
+  it('zona scelta a mano', () => expect(zonaDelCertificato({ zona: 'D' }, 'E')).toBe('D'))
+  it('comune salvato: la zona del comune', () => expect(zonaDelCertificato({ comune: 'Cesena' }, 'E')).toBe('E'))
+  it('solo la citta della scheda cliente, mai confermata: nessuna zona', () => expect(zonaDelCertificato({}, 'E')).toBeNull())
+})
+
+describe('parametriUguali', () => {
+  it('stessi valori: uguali', () => expect(parametriUguali({ ug: 1.1, bassoEmissivo: true }, { bassoEmissivo: true, ug: 1.1 })).toBe(true))
+  it('false e assente sono uguali per le spunte', () => expect(parametriUguali({ ug: 1.1 }, { ug: 1.1, canalinaCalda: false })).toBe(true))
+  it('zona cambiata: diversi', () => expect(parametriUguali({ zona: 'E' }, { zona: 'D' })).toBe(false))
+})
+
+describe('leggiParametri: Ug fuori dai valori possibili', () => {
+  it('Ug 11 (virgola dimenticata): tolto', () => expect(leggiParametri({ ug: 11 })).toEqual({}))
 })

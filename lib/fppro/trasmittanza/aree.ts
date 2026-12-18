@@ -22,6 +22,7 @@ type InputAree = Pick<InputVoce, 'albero' | 'telai' | 'anta' | 'L' | 'H' | 'L0' 
 
 const tutti = (nodi: NodoStruttura[]): NodoStruttura[] => nodi.flatMap(n => [n, ...tutti(n.figli)])
 const RIEMPIMENTI = new Set([8510, 8500])
+const RIPORTI = new Set([8150, 8210, 8240, 8250])
 
 export function areeVoce(input: InputAree, sezione: (codice: string) => SezioneProfilo | null): EsitoAree {
   const scelto = alberoDellaVoce(input)
@@ -32,12 +33,34 @@ export function areeVoce(input: InputAree, sezione: (codice: string) => SezioneP
   for (const c of codici) if (!sezione(c)) motivi.push(`Manca la sezione DXF di ${c}`)
   if (nodi.some(n => n.tipo === 8290)) motivi.push('Monoblocco con cassonetto: non gestito nei certificati')
 
+  // Niente stime: ogni anta ha i suoi profili, ogni zoccolo il suo profilo.
+  for (const n of nodi) {
+    if (n.tipo === 8610 || n.tipo === 8620) {
+      const k = Math.max(1, n.elementi)
+      for (let i = 0; i < k; i++) {
+        if (!n.pezzi.some(p => p.indice === i && p.dxf && !RIEMPIMENTI.has(p.tipo) && !RIPORTI.has(p.tipo))) {
+          motivi.push(`Anta ${i + 1} senza profili nella struttura: aprirla e risalvarla in FP PRO`)
+        }
+      }
+    }
+    if (n.tipo === 8120 && !n.pezzi.some(p => p.dxf && !RIEMPIMENTI.has(p.tipo))) motivi.push('Zoccolo senza profilo nella struttura')
+  }
+
   const conAnte = nodi.some(n => n.tipo === 8610 || n.tipo === 8620)
   const variante = sceltaAccostamenti(scelto, input.accostamenti)
   if (conAnte && !variante) motivi.push('Struttura mai calcolata in FP PRO: calcolarla una volta in FP')
-  if (motivi.length > 0) return { bloccato: motivi }
+  // Un telaio o un'anta diversi spostano le ante (accostamenti.ts): per la trasmittanza solo la variante esatta.
+  if (conAnte && variante && !variante.esatta) {
+    motivi.push('Questa combinazione di profili non e\' mai stata calcolata in FP PRO: calcolarla una volta in FP')
+  }
+  if (motivi.length > 0) return { bloccato: [...new Set(motivi)] }
 
   const albero = variante ? applicaAccostamenti(scelto, variante.nodi) : scelto
+  // Ogni nodo anta deve avere le ante accostate da FP PRO: senza, pezziECampi le stimerebbe.
+  const senzaAccostamento = tutti(albero).filter(n => (n.tipo === 8610 || n.tipo === 8620) && !n.accostamento?.ante)
+  if (senzaAccostamento.length > 0) {
+    return { bloccato: ['Ante senza accostamenti di FP PRO in questa struttura: ricalcolarla una volta in FP'] }
+  }
   const geo = pezziECampi(albero, input, LARGHEZZE_PREDEFINITE, dxf => sezione(codiceDaDxf(dxf)))
   if (geo.bordiNonCollocati.length > 0) {
     return { bloccato: geo.bordiNonCollocati.map(c => `Profilo ${c} in una posizione non ancora gestita per la trasmittanza`) }
@@ -53,7 +76,6 @@ export function areeVoce(input: InputAree, sezione: (codice: string) => SezioneP
   const agM = arrotonda(ag / 1e6, 6)
   const apM = arrotonda(ap / 1e6, 6)
   const avvisi: string[] = []
-  if (variante && !variante.esatta && conAnte) avvisi.push('Accostamenti di FP PRO presi da una variante simile della struttura (profili diversi)')
   return {
     ag: agM, ap: apM, af: arrotonda(input.L * input.H / 1e6 - agM - apM, 6),
     lg: arrotonda(lg / 1000, 6), lp: arrotonda(lp / 1000, 6),

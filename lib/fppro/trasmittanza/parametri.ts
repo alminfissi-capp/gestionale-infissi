@@ -1,5 +1,5 @@
 /** Parametri del rilievo per la trasmittanza (colonna rilievi_veloci.trasmittanza) e zona dal comune. */
-import type { ParametriVetro } from './formula'
+import { ugValido, type ParametriVetro } from './formula'
 import { eZona, type Zona } from './limiti'
 
 export interface ParametriRilievoT extends Partial<ParametriVetro> { comune?: string; zona?: Zona }
@@ -9,7 +9,7 @@ export function leggiParametri(v: unknown): ParametriRilievoT {
   if (!v || typeof v !== 'object') return {}
   const o = v as Record<string, unknown>
   const out: ParametriRilievoT = {}
-  if (typeof o.ug === 'number' && Number.isFinite(o.ug) && o.ug > 0) out.ug = o.ug
+  if (typeof o.ug === 'number' && ugValido(o.ug)) out.ug = o.ug
   if (typeof o.bassoEmissivo === 'boolean') out.bassoEmissivo = o.bassoEmissivo
   if (typeof o.canalinaCalda === 'boolean') out.canalinaCalda = o.canalinaCalda
   if (typeof o.comune === 'string' && o.comune.trim()) out.comune = o.comune.trim()
@@ -41,4 +41,18 @@ export function zonaProposta(comuni: { comune: string | null; zona: string | nul
   if (zone.size !== 1) return null
   const z = [...zone][0]
   return eZona(z) ? z : null
+}
+
+/**
+ * Zona da mettere nel certificato: quella scelta a mano, o quella del comune scritto e salvato.
+ * Mai dalla sola citta' della scheda cliente (puo' essere la residenza, non il cantiere): li' e' solo una proposta.
+ */
+export function zonaDelCertificato(p: ParametriRilievoT, propostaDalComune: Zona | null): Zona | null {
+  return p.zona ?? (p.comune ? propostaDalComune : null)
+}
+
+/** Stessi parametri (spunte assenti = false): serve a sapere se il modulo ha modifiche non salvate. */
+export function parametriUguali(a: ParametriRilievoT, b: ParametriRilievoT): boolean {
+  return (a.ug ?? null) === (b.ug ?? null) && Boolean(a.bassoEmissivo) === Boolean(b.bassoEmissivo) &&
+    Boolean(a.canalinaCalda) === Boolean(b.canalinaCalda) && (a.comune ?? '') === (b.comune ?? '') && (a.zona ?? null) === (b.zona ?? null)
 }
