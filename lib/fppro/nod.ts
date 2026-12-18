@@ -9,6 +9,11 @@
  * (+8,5 anta PLANET CVI). Verificato su 13 voci calcolate in FP PRO (105-2024): luce = vetro + 2 x valore.
  * I record si trovano dai nomi, non dal passo fisso, per via dei blocchi aggiunti.
  *
+ * I NOD delle serie (AL_62UP.NOD, ED_ES40.NOD...) hanno anche coppie profilo + profilo: allo stesso
+ * campo 217 c'e' la distanza dal bordo in vista del primo profilo al bordo del secondo, cioe'
+ * l'accostamento dell'anta al telaio o alla divisione (UP61802 + UP61877 = 11,812, nelle commesse 11,81).
+ * Verificato sui jobrecord di FP PRO il 2026-12-18 (calcolo/coppie.ts).
+ *
  * Lo usa il ponte sul PC (Node senza build): niente import.
  */
 
@@ -47,6 +52,19 @@ function nomeA(b: Uint8Array, o: number): string | null {
 
 /** Tutte le coppie profilo + vetro/pannello del file, nell'ordine in cui stanno. */
 export function coppieNod(b: Uint8Array): CoppiaNod[] {
+  return coppie(b, (profilo, secondo) => RIEMPIMENTO.test(secondo) && !RIEMPIMENTO.test(profilo))
+}
+
+/**
+ * Coppie profilo + profilo (i NOD delle serie): il secondo profilo sta nel campo riempimento.
+ * Valori fuori misura (record senza il campo) si scartano.
+ */
+export function coppieProfiliNod(b: Uint8Array): CoppiaNod[] {
+  return coppie(b, (profilo, secondo) => !RIEMPIMENTO.test(secondo) && !RIEMPIMENTO.test(profilo))
+    .filter(c => Math.abs(c.valore) < 1000)
+}
+
+function coppie(b: Uint8Array, tieni: (profilo: string, secondo: string) => boolean): CoppiaNod[] {
   const out: CoppiaNod[] = []
   for (let p = 0; p + CAMPO_LUCE + 10 <= b.length; p++) {
     // Un nome comincia dopo uno zero (o un byte non stampabile) e finisce con ".DXF" + zero.
@@ -55,7 +73,7 @@ export function coppieNod(b: Uint8Array): CoppiaNod[] {
     if (!profilo) continue
     const riempimento = nomeA(b, p + LUNGHEZZA_NOME)
     if (!riempimento) continue
-    if (RIEMPIMENTO.test(riempimento) && !RIEMPIMENTO.test(profilo)) {
+    if (tieni(profilo, riempimento)) {
       const valore = Math.round(long80(b, p + CAMPO_LUCE) * 1e4) / 1e4
       if (Number.isFinite(valore)) out.push({ profilo, riempimento, valore })
     }
