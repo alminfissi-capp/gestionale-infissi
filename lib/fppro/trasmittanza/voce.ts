@@ -5,6 +5,7 @@
 import type { EsitoAree } from './aree'
 import { calcolaUw, psiVetro, type Grandezze, type ParametriVetro, type RigaPsi } from './formula'
 import { cercaUf, type RigaIncrocio } from './incroci'
+import type { ParametriRilievoT } from './parametri'
 
 export interface IncrocioUsato { codici: string[]; binario: number; uf: number; origine: 'incrocio' | 'serie'; area: number }
 
@@ -88,4 +89,18 @@ export function riepilogoRilievo(voci: VoceRilievoT[], esiti: Map<string, EsitoV
     else bloccate.push({ ...v, motivi: e.motivi })
   }
   return { calcolate, bloccate, nonComprese }
+}
+
+/**
+ * Perche' la stampa non si puo' fare (vuoto = si puo'). Anche una sola voce FP bloccata ferma la
+ * stampa: un certificato a cui manca una finestra del rilievo non deve uscire in silenzio.
+ */
+export function motiviStampa(p: ParametriRilievoT, esiti: EsitoVoceTrasmittanza[], attiva: boolean): string[] {
+  const motivi: string[] = []
+  if (!attiva) motivi.push('Verifica contro FP PRO in corso: la stampa si accende quando i calcoli tornano uguali a FP')
+  if (!p.zona) motivi.push('Manca la zona climatica: scegliere il comune o la zona')
+  if (esiti.length === 0) motivi.push('Nessuna voce FP PRO nel rilievo')
+  const bloccate = esiti.filter(e => !e.ok).length
+  if (bloccate > 0) motivi.push(`${bloccate === 1 ? '1 voce bloccata' : `${bloccate} voci bloccate`}: risolvere i motivi indicati`)
+  return motivi
 }

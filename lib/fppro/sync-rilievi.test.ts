@@ -81,3 +81,15 @@ describe('voce ricevuta: le assegnazioni piu recenti del telefono restano', () =
     expect(conAssegnazioniPiuRecenti(remota, undefined)).toEqual(remota)
   })
 })
+
+describe('voce inviata dal telefono', () => {
+  it('non porta trasmittanza ne correzioni: l upsert non le azzera', async () => {
+    const { rigaVoceDaTelefono } = await import('./sync-rilievi')
+    const riga = rigaVoceDaTelefono({
+      id: 'v1', rilievoId: 'r1', ordine: 1, posizione: 'P1', quantita: 2, note: '', fp: null, grafico: null, aggiornatoAt: '2026-12-18T10:00:00Z',
+    } as Parameters<typeof rigaVoceDaTelefono>[0], 'org')
+    expect(riga).not.toHaveProperty('trasmittanza')
+    expect(riga).not.toHaveProperty('correzioni_fp')
+    expect(riga).toMatchObject({ id: 'v1', rilievo_id: 'r1', organization_id: 'org', voce: 'P1', quantita: 2, note: null })
+  })
+})
