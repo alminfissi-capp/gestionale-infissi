@@ -7,6 +7,7 @@ import type { SezioneProfilo } from '../dxf-sezione'
 import type { NodoStruttura } from '../strutture-xml'
 import { applicaAccostamenti, sceltaAccostamenti } from '../calcolo/accostamenti'
 import { componiAccostamenti, type CercaNodCoppia, type DizionarioCoppie } from '../calcolo/coppie'
+import { applicaFermavetri, type RegoleFermavetri } from '../calcolo/fermavetri'
 import { LARGHEZZE_PREDEFINITE, pezziECampi, type BordoSezione } from '../calcolo/geometria'
 import { alberoDellaVoce, codiceDaDxf, type InputVoce } from '../calcolo/voce'
 import { arrotonda } from './formula'
@@ -36,6 +37,11 @@ type InputAree = Pick<InputVoce, 'albero' | 'telai' | 'anta' | 'L' | 'H' | 'L0' 
    * mai calcolata in FP PRO si compone a coppie (calcolo/coppie.ts). Assente = solo la variante esatta.
    */
   coppie?: { dizionario: DizionarioCoppie; nodProfili: CercaNodCoppia }
+  /**
+   * Regole dei fermavetri di FP PRO (riga #fermavetri) e spessori dei vetri (codice maiuscolo -> mm):
+   * con un vetro scelto in cantiere il fermavetro diventa quello della regola (calcolo/fermavetri.ts).
+   */
+  fermavetri?: { regole: RegoleFermavetri; spessori: Record<string, number> }
 }
 
 /** Avviso sulle voci composte a coppie: il certificato lo riporta nella pagina della trasmittanza */
@@ -53,8 +59,8 @@ export const INCASSO_VETRO_FP = 15
 
 /**
  * In FP PRO il fermavetro va con lo spessore del vetro (PL1425 24,5 mm col vetro da 26, PL1418 17 mm col
- * 33.1_22_33.1S): un vetro scelto in cantiere senza coppia NOD col fermavetro della struttura di solito vuole
- * un altro fermavetro. Il NOD non dice quale (anta + fermavetro c'e' per tutti), quindi non si sceglie da soli.
+ * 33.1_22_33.1S). Con la regola di FP PRO (calcolo/fermavetri.ts) il fermavetro si sceglie da solo; questo
+ * suggerimento resta per i vetri senza regola (gruppo, spessore o spazio utile non trovati).
  */
 export const SUGGERIMENTO_FERMAVETRO = ': in FP PRO il fermavetro va scelto secondo lo spessore del vetro, controllare fermavetro e vetro della voce'
 
@@ -111,10 +117,21 @@ export function profiliCheTengonoIlVetro(albero: NodoStruttura[], codiceNodo: st
   return null
 }
 
+/** Coppie [fermavetro della struttura, fermavetro della regola] cambiate dalla regola dei fermavetri */
+function fermavetriCambiati(prima: NodoStruttura[], dopo: NodoStruttura[]): [string, string][] {
+  const a = tutti(prima).flatMap(n => n.pezzi), b = tutti(dopo).flatMap(n => n.pezzi)
+  const coppie = new Set<string>()
+  a.forEach((p, i) => { if (b[i] && p.dxf.toUpperCase() !== b[i].dxf.toUpperCase()) coppie.add(`${p.dxf}|${b[i].dxf}`) })
+  return [...coppie].map(c => c.split('|') as [string, string])
+}
+
 export function areeVoce(input: InputAree, sezione: (codice: string) => SezioneProfilo | null, nod: CercaNod): EsitoAree {
-  const scelto = alberoDellaVoce(input)
+  const struttura = alberoDellaVoce(input)
+  // Il fermavetro va con lo spessore del vetro scelto, come in FP PRO.
+  const scelto = applicaFermavetri(struttura, input.vetriScelti, input.fermavetri?.spessori ?? {}, input.fermavetri?.regole ?? null)
   const nodi = tutti(scelto)
   const motivi: string[] = []
+  const cambiati = fermavetriCambiati(struttura, scelto)
 
   // Il riporto di un'anta scorrevole non entra ne' nell'Af (L x H - Ag) ne' nella pesatura (scorrevoli solo
   // con Uf tutti uguali): la sua vista non serve. PL6013 (SLIDE60) ha nel DXF punti HC invece di VC.
@@ -142,14 +159,19 @@ export function areeVoce(input: InputAree, sezione: (codice: string) => SezioneP
   // Un telaio o un'anta diversi spostano le ante (accostamenti.ts): vale la variante esatta, altrimenti
   // gli accostamenti si compongono a coppie di profili come fa FP PRO (calcolo/coppie.ts).
   let accostamenti = variante?.esatta ? variante.nodi : null
-  const avvisi: string[] = []
+  const avvisi: string[] = cambiati.map(([da, a]) => `Fermavetro ${codiceDaDxf(a)} al posto di ${codiceDaDxf(da)}: in FP PRO il fermavetro va con lo spessore del vetro scelto`)
   if (conAnte && !accostamenti) {
     const composti = input.coppie
       ? componiAccostamenti(scelto, input, LARGHEZZE_PREDEFINITE, dxf => sezione(codiceDaDxf(dxf)), input.coppie.dizionario, input.coppie.nodProfili, nod,
         k => (input.vetriScelti?.[k] ? `GLASSES\\${input.vetriScelti[k]}.DXF` : undefined))
       : { mancanti: ['coppie di profili non disponibili'] }
     if ('mancanti' in composti) {
-      return { bloccato: composti.mancanti.map(m => `Combinazione di profili mai calcolata in FP PRO: ${m}`) }
+      // Il fermavetro e' gia' quello della regola: il suggerimento di cambiarlo non serve.
+      const regola = cambiati.map(([, a]) => codiceDaDxf(a))
+      const spiega = (m: string) => regola.some(c => m.startsWith(`Coppia ${c} + vetro`))
+        ? m.replace(/^Coppia (\S+) /, 'Coppia $1 (fermavetro della regola di FP PRO per lo spessore del vetro) ').replace(SUGGERIMENTO_FERMAVETRO, '')
+        : m
+      return { bloccato: composti.mancanti.map(m => `Combinazione di profili mai calcolata in FP PRO: ${spiega(m)}`) }
     }
     accostamenti = composti.nodi
     avvisi.push(AVVISO_COMPOSTA)
@@ -187,10 +209,14 @@ export function areeVoce(input: InputAree, sezione: (codice: string) => SezioneP
   // Vetri come FP PRO: luce dal NOD del profilo che tiene il vetro (misureVetroFp). Af = L x H - Ag.
   let agMm = 0, lgMm = 0
   const luci: Rett[] = []
+  const daRegola = new Set(cambiati.map(([, a]) => a.toUpperCase()))
   const fermavetri = new Set(nodiTutti.flatMap(n => n.pezzi.filter(p => p.dxf && FERMAVETRI.has(p.tipo)).map(p => p.dxf.toUpperCase())))
   const valore = (profilo: string, vetro: string): number | string => {
     const v = nod(profilo, vetro)
-    if (!v) return `Coppia ${codiceDaDxf(profilo)} + vetro ${codiceDaDxf(vetro)} assente nei NOD di FP PRO${fermavetri.has(profilo.toUpperCase()) ? SUGGERIMENTO_FERMAVETRO : ''}`
+    if (!v) {
+      const regola = daRegola.has(profilo.toUpperCase())
+      return `Coppia ${codiceDaDxf(profilo)}${regola ? ' (fermavetro della regola di FP PRO per lo spessore del vetro)' : ''} + vetro ${codiceDaDxf(vetro)} assente nei NOD di FP PRO${!regola && fermavetri.has(profilo.toUpperCase()) ? SUGGERIMENTO_FERMAVETRO : ''}`
+    }
     if ('ambiguo' in v) return `Coppia ${codiceDaDxf(profilo)} + vetro ${codiceDaDxf(vetro)} con valori diversi nei NOD di FP PRO (${v.ambiguo.join(' / ')})`
     return v.valore
   }
@@ -203,8 +229,11 @@ export function areeVoce(input: InputAree, sezione: (codice: string) => SezioneP
     const vetroStruttura = (riferimento ?? c.dxf).toUpperCase()
     const scelto = input.vetriScelti?.[c.codiceNodo]
     const vetroScelto = scelto ? `GLASSES\\${scelto}.DXF`.toUpperCase() : vetroStruttura
-    const vs = tengono.map(p => valore(p, vetroStruttura))
     const vn = tengono.map(p => valore(p, vetroScelto))
+    // Riduzione misurata gia' col vetro scelto (combinazione composta): nessuna differenza da aggiungere.
+    // Senza vetro di riferimento la misura e' quella della struttura: col suo vetro e il suo fermavetro.
+    const tengonoStruttura = riferimento ? tengono : (profiliCheTengonoIlVetro(struttura, c.codiceNodo) ?? tengono)
+    const vs = vetroScelto === vetroStruttura ? vn : tengonoStruttura.map(p => valore(p, vetroStruttura))
     const errori = [...vs, ...vn].filter((x): x is string => typeof x === 'string')
     if (errori.length > 0) { motivi.push(...errori); continue }
     const unico = (l: (number | string)[]) => (new Set(l).size === 1 ? (l[0] as number) : null)

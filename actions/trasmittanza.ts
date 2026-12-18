@@ -20,6 +20,7 @@ import type { RigaIncrocio } from '@/lib/fppro/trasmittanza/incroci'
 import { leggiOverride, leggiParametri, normaComune, zonaDelCertificato, zonaProposta, type ParametriRilievoT } from '@/lib/fppro/trasmittanza/parametri'
 import { eOscurante } from '@/lib/fppro/calcolo/oscuranti'
 import { RIGA_COPPIE, type DizionarioCoppie } from '@/lib/fppro/calcolo/coppie'
+import { applicaFermavetri, RIGA_FERMAVETRI, type RegoleFermavetri } from '@/lib/fppro/calcolo/fermavetri'
 import { calcolaTrasmittanzaVoce, motiviStampa, type EsitoVoceTrasmittanza, type VoceRilievoT } from '@/lib/fppro/trasmittanza/voce'
 import { STAMPA_CERTIFICATI_ATTIVA } from '@/lib/fppro/trasmittanza/stato'
 import { creaFotografia, differenzeDaOggi, type FotografiaCertificati, type VoceDaFotografare } from '@/lib/fppro/trasmittanza/fotografia'
@@ -93,11 +94,23 @@ async function caricaTrasmittanze(supabase: Supabase, orgId: string, rilievoId: 
   const accostamenti = new Map<string, VarianteAccostamenti[]>()
   // Con le varianti delle strutture arriva anche il dizionario delle coppie (riga #coppie del ponte).
   let dizionarioCoppie: DizionarioCoppie | null = null
+  // e le regole dei fermavetri secondo lo spessore del vetro (riga #fermavetri).
+  let regoleFermavetri: RegoleFermavetri | null = null
   for (const r of await inLista<{ nome: string; profili: string; nodi: VarianteAccostamenti['nodi'] }>(supabase, orgId, 'fp_accostamenti',
-    'id, nome, profili, nodi', 'nome', [...strutture.map(s => s.nome), RIGA_COPPIE], 'id')) {
+    'id, nome, profili, nodi', 'nome', [...strutture.map(s => s.nome), RIGA_COPPIE, RIGA_FERMAVETRI], 'id')) {
     if (r.nome === RIGA_COPPIE) { dizionarioCoppie = r.nodi as unknown as DizionarioCoppie; continue }
+    if (r.nome === RIGA_FERMAVETRI) { regoleFermavetri = r.nodi as unknown as RegoleFermavetri; continue }
     accostamenti.set(r.nome, [...(accostamenti.get(r.nome) ?? []), { profili: r.profili, nodi: r.nodi }])
   }
+
+  // Spessori dei vetri scelti in cantiere: decidono il fermavetro come in FP PRO.
+  const codiciVetri = [...new Set(vociFp.flatMap(v => Object.values(v.fp!.vetri ?? {}).map(x => x.codice)))]
+  const spessori: Record<string, number> = Object.fromEntries(
+    (await inLista<{ codice: string; spessore: number | null }>(supabase, orgId, 'fp_vetri', 'fp_id, codice, spessore', 'codice', codiciVetri, 'fp_id'))
+      .filter(r => Number(r.spessore) > 0).map(r => [r.codice.toUpperCase(), Number(r.spessore)]))
+  const vetriDi = (fp: NonNullable<RigaVoce['fp']>) => Object.fromEntries(Object.entries(fp.vetri ?? {}).map(([k, x]) => [k, x.codice]))
+  const alberoVoce = (s: RigaStruttura, fp: NonNullable<RigaVoce['fp']>) =>
+    applicaFermavetri(alberoDellaVoce({ albero: s.albero, telai: fp.telai, anta: fp.anta ?? undefined }), vetriDi(fp), spessori, regoleFermavetri)
 
   // Codici dei profili (anche telai e anta scelti in cantiere) con la loro serie, e vetri usati.
   const codici = new Set<string>()
@@ -107,7 +120,7 @@ async function caricaTrasmittanze(supabase: Supabase, orgId: string, rilievoId: 
   for (const v of vociFp) {
     const s = perStruttura.get(v.fp!.strutturaId)
     if (!s || s.errore) continue
-    for (const n of tuttiNodi(alberoDellaVoce({ albero: s.albero, telai: v.fp!.telai, anta: v.fp!.anta ?? undefined }))) {
+    for (const n of tuttiNodi(alberoVoce(s, v.fp!))) {
       for (const p of n.pezzi) {
         if (p.dxf && !RIEMPIMENTI.has(p.tipo)) { codici.add(codiceDaDxf(p.dxf).toUpperCase()); profiliUsati.add(p.dxf.toUpperCase()) }
         else if (p.dxf) vetriUsati.add(p.dxf.toUpperCase())
@@ -152,7 +165,7 @@ async function caricaTrasmittanze(supabase: Supabase, orgId: string, rilievoId: 
     if (s && !s.errore && eOscurante(s.albero)) return { ...base, fp: false, oscurante: true, esito: null }
     const nonCalcolabile = motivoVoceNonCalcolabile(s, fp)
     if (nonCalcolabile || !s) return { ...base, parametri: parametriVetro, esito: { ok: false, motivi: [nonCalcolabile ?? 'Struttura non trovata in FP PRO'] } }
-    const albero = alberoDellaVoce({ albero: s.albero, telai: fp.telai, anta: fp.anta ?? undefined })
+    const albero = alberoVoce(s, fp)
     const serieDi = new Map<string, string>()
     for (const n of tuttiNodi(albero)) for (const p of n.pezzi) if (p.dxf && p.serie) serieDi.set(codiceDaDxf(p.dxf).toUpperCase(), p.serie)
     const nomeSerie = s.serie[0] ?? ''
@@ -161,8 +174,9 @@ async function caricaTrasmittanze(supabase: Supabase, orgId: string, rilievoId: 
       L: fp.larghezza!, H: fp.altezza!, L0: s.l_nominale ?? fp.larghezza!, H0: s.h_nominale ?? fp.altezza!,
       quote: fp.quote ?? {}, accostamenti: accostamenti.get(s.nome) ?? [],
       pannelliScelti: Object.fromEntries(Object.entries(fp.pannelli ?? {}).map(([k, x]) => [k, x.codice])),
-      vetriScelti: Object.fromEntries(Object.entries(fp.vetri ?? {}).map(([k, x]) => [k, x.codice])),
+      vetriScelti: vetriDi(fp),
       ...(dizionarioCoppie ? { coppie: { dizionario: dizionarioCoppie, nodProfili: nod } } : {}),
+      ...(regoleFermavetri ? { fermavetri: { regole: regoleFermavetri, spessori } } : {}),
     }, sezione, nod)
     const esito = calcolaTrasmittanzaVoce({
       aree, serieDi: c => serieDi.get(c.toUpperCase()) ?? null,

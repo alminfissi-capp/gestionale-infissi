@@ -11,6 +11,7 @@ import { sezioniProfili } from './sezioni-profili.ts'
 import { sincronizzaStrutture } from './sincronizza-strutture.ts'
 import { sincronizzaAccostamenti } from './sincronizza-accostamenti.ts'
 import { sincronizzaNod } from './sincronizza-nod.ts'
+import { sincronizzaFermavetri } from './sincronizza-fermavetri.ts'
 import { join } from 'node:path'
 
 const BLOCCO = 500
@@ -108,6 +109,13 @@ export async function sincronizza(
   } catch (e) {
     log(`NOD riempimenti non sincronizzati: ${e instanceof Error ? e.message : String(e)}`)
     esito.fp_nod_riempimenti_errori = 1
+  }
+  // Regole dei fermavetri secondo lo spessore del vetro (trasmittanza): un di piu'.
+  try {
+    esito.fp_fermavetri = await sincronizzaFermavetri(db, supabase, orgId, cartellaStrutture)
+  } catch (e) {
+    log(`Fermavetri non sincronizzati: ${e instanceof Error ? e.message : String(e)}`)
+    esito.fp_fermavetri_errori = 1
   }
   return esito
 }

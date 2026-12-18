@@ -19,7 +19,7 @@ Copy-Item "$repo\ponte\src\*.ts" "$Destinazione\ponte\src\" -Force
 Copy-Item "$repo\lib\fppro\sync-tabelle.ts", "$repo\lib\fppro\ponte-regole.ts", "$repo\lib\fppro\strutture-xml.ts", "$repo\lib\fppro\bmp.ts", "$repo\lib\fppro\dxf-sezione.ts", "$repo\lib\fppro\dxf-svg.ts", "$repo\lib\fppro\nod.ts" "$Destinazione\lib\fppro\" -Force
 # Calcolo usato dal ponte (accostamenti): Node senza compilazione vuole gli import con l'estensione .ts.
 New-Item -ItemType Directory -Force "$Destinazione\lib\fppro\calcolo" | Out-Null
-foreach ($f in 'geometria.ts', 'accostamenti.ts', 'coppie.ts', 'oscuranti.ts') {
+foreach ($f in 'geometria.ts', 'accostamenti.ts', 'coppie.ts', 'oscuranti.ts', 'fermavetri.ts') {
   $testo = [System.IO.File]::ReadAllText("$repo\lib\fppro\calcolo\$f")
   $testo = [regex]::Replace($testo, "from '(\.\.?/[^']+?)(?<!\.ts)'", "from '`$1.ts'")
   [System.IO.File]::WriteAllText("$Destinazione\lib\fppro\calcolo\$f", $testo)
