@@ -15,11 +15,17 @@ export function arrotonda(v: number, decimali: number): number {
   return Math.round((v + Number.EPSILON * Math.sign(v)) * k) / k
 }
 
+/**
+ * Uw come FP PRO: il numeratore con l'Uf medio esatto (com'e' salvato in FP), la Uw con l'Uf medio
+ * arrotondato a 2 decimali, quello che FP mostra (verificato su 105-2024: voce 4 da' 1,19492 col
+ * numeratore e 1,20 in FP, voce 13 1,32451 e 1,33; tutte le altre voci tornano in entrambi i modi).
+ */
 export function calcolaUw(g: Grandezze): { numeratore: number; denominatore: number; uw: number } {
-  const numeratore = g.ag * g.ug + g.ap * g.up + g.af * g.uf + g.lg * g.psiG + g.lp * g.psiP
+  const resto = g.ag * g.ug + g.ap * g.up + g.lg * g.psiG + g.lp * g.psiP
+  const numeratore = resto + g.af * g.uf
   const denominatore = g.ag + g.ap + g.af
   if (denominatore <= 0) throw new Error('Superficie del serramento nulla')
-  return { numeratore, denominatore, uw: arrotonda(numeratore / denominatore, 2) }
+  return { numeratore, denominatore, uw: arrotonda((resto + g.af * arrotonda(g.uf, 2)) / denominatore, 2) }
 }
 
 export interface RigaPsi { materiale: number; basso_emissivo: boolean; canalina_calda: boolean; psi: number }

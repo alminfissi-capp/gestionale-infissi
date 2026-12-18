@@ -5,7 +5,7 @@
 // ricostruisce la voce dal file JOB, calcola aree, sezioni e Uf come WinStudio, e usa Ug e Psi del calcolo
 // FP (cosi' il confronto isola geometria e Uf). Sola lettura di MySQL e dell'archivio FP PRO.
 // Report in C:\WinStudioPonte\banco (fuori dal repository: contiene i nomi dei clienti).
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { apriDbSolaLettura } from '../src/mysql-sola-lettura'
 import { strutturaDaXml, type NodoStruttura } from '../../lib/fppro/strutture-xml'
@@ -14,6 +14,7 @@ import { LARGHEZZE_PREDEFINITE } from '../../lib/fppro/calcolo/geometria'
 import { accostamentiDaCampione, firmaProfili } from '../../lib/fppro/calcolo/accostamenti'
 import { codiceDaDxf } from '../../lib/fppro/calcolo/voce'
 import { areeVoce } from '../../lib/fppro/trasmittanza/aree'
+import { coppieNod, valoreNod } from '../../lib/fppro/nod'
 import { calcolaUw, arrotonda } from '../../lib/fppro/trasmittanza/formula'
 import type { RigaIncrocio } from '../../lib/fppro/trasmittanza/incroci'
 import { ufDaBordi } from '../../lib/fppro/trasmittanza/voce'
@@ -36,6 +37,10 @@ const pct = (v: number) => (Number.isFinite(v) ? `${v >= 0 ? '+' : ''}${v.toFixe
 // Incroci come li copia il ponte (stessa mappatura della sincronizzazione).
 const tabIncroci = TABELLE_SYNC.find(t => t.supabase === 'fp_trasmittanze_incroci')!
 const righeIncroci = (await q(tabIncroci.sql)).map(r => tabIncroci.mappa(r)) as unknown as RigaIncrocio[]
+
+// Coppie profilo + riempimento dei NOD dell'archivio, come le sincronizza il ponte.
+const righeNod = ['GLASSES.NOD', 'PANELS.NOD'].flatMap(f => coppieNod(new Uint8Array(readFileSync(`C:\\FP_PRO\\ARCHIVI_EDILSIDER_NEW\\NOD\\${f}`))))
+const nod = (p: string, r: string) => valoreNod(righeNod, p, r)
 
 const calcoli = await q(
   'select t.*, sc.nomecommessa from stato_commesse_termotrasmittanza t join statocommesse sc on sc.pkid = t.stato_commesse_id ' +
@@ -85,7 +90,7 @@ for (const c of calcoli) {
     }
     // Accostamenti della voce stessa (posizioni reali scritte da FP PRO nel JOB).
     const nodi = accostamentiDaCampione(st.albero, { L, H }, LARGHEZZE_PREDEFINITE, d => sezioneArchivio(d))
-    const aree = areeVoce({ albero: st.albero, L, H, L0: L, H0: H, quote: {}, accostamenti: [{ profili: firmaProfili(st.albero), nodi }] }, sezione)
+    const aree = areeVoce({ albero: st.albero, L, H, L0: L, H0: H, quote: {}, accostamenti: [{ profili: firmaProfili(st.albero), nodi }] }, sezione, nod)
     const fp = {
       ag: n(c.areavetri), ap: n(c.areapannelli), af: n(c.areaprofili), lg: n(c.perimetrovetri), uf: n(c.trasmtermicaprofilimedia),
       ug: n(c.trasmtermicavetricustom) || n(c.trasmtermicavetrimedia), psi: n(c.psivetricustom) || n(c.psivetrimedia), uw: n(c.trasmittanzatermica),

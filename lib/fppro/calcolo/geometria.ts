@@ -45,7 +45,7 @@ const alt = (z: Zona) => z.y1 - z.y0
 const RIPORTI = new Set([8150, 8210, 8240, 8250])
 
 const LATI = ['sinistra', 'alto', 'destra', 'basso'] as const
-type Lato = (typeof LATI)[number]
+export type Lato = (typeof LATI)[number]
 
 /** Lato di ogni pezzo di telaio (8050) del nodo: da FP_IRD se c'e', altrimenti nell'ordine di FP PRO. */
 export function latiTelaio(n: Pick<NodoStruttura, 'lati'>, telai: unknown[]): Lato[] {
@@ -127,7 +127,11 @@ export interface AntaGeometria {
  * verso il riempimento (come FP PRO li salva: telaio, anta), o da un riempimento all'altro.
  * Regola DEDOTTA dalle posizioni di FP PRO (termotrasmposizionesezione): da confermare sul banco.
  */
-export interface BordoSezione { codici: string[]; lunghezza: number; larghezza: number; binario: number }
+export interface BordoSezione {
+  codici: string[]; lunghezza: number; larghezza: number; binario: number
+  /** Lati dei riempimenti (indice in campi) da cui nasce la sezione: due se attraversa una divisione */
+  lati: { campo: number; lato: Lato }[]
+}
 
 /** Profili attraversati da un lato della zona verso l'esterno (o fino a una divisione). */
 interface Catena {
@@ -139,7 +143,7 @@ interface Catena {
 }
 type Catene = Record<Lato, Catena>
 const CATENA_VUOTA: Catena = { codici: [], viste: [], divisione: null, binario: 0 }
-interface SemiBordo { catena: Catena; da: number; a: number }
+interface SemiBordo { catena: Catena; da: number; a: number; campo: number; lato: Lato }
 
 /** Binario dell'anta scorrevole i di k: 1 interno, 3 esterno, 2 intermedio (DEDOTTO dai calcoli AL_SL65). */
 function binarioAnta(i: number, k: number): number {
@@ -198,9 +202,10 @@ export function pezziECampi(
       const h = acc ? alt(z) - acc.h : alt(z) - 2 * r
       if (l > 0 && h > 0) {
         campi.push({ codiceNodo: String(n.codice), tipo: riempimento.tipo === 8510 ? 'vetro' : 'pannello', dxf: riempimento.dxf, l, h, zona: { ...z } })
+        const campo = campi.length - 1
         semi.push(
-          { catena: cat.sinistra, da: z.y0, a: z.y1 }, { catena: cat.destra, da: z.y0, a: z.y1 },
-          { catena: cat.alto, da: z.x0, a: z.x1 }, { catena: cat.basso, da: z.x0, a: z.x1 },
+          { catena: cat.sinistra, da: z.y0, a: z.y1, campo, lato: 'sinistra' }, { catena: cat.destra, da: z.y0, a: z.y1, campo, lato: 'destra' },
+          { catena: cat.alto, da: z.x0, a: z.x1, campo, lato: 'alto' }, { catena: cat.basso, da: z.x0, a: z.x1, campo, lato: 'basso' },
         )
       }
     }
@@ -421,7 +426,7 @@ function bordiDaSemi(semi: SemiBordo[]): BordoSezione[] {
       const id = s.catena.divisione.id
       perDivisione.set(id, [...(perDivisione.get(id) ?? []), s])
     } else if (s.catena.codici.length > 0) {
-      bordi.push({ codici: s.catena.codici, lunghezza: s.a - s.da, larghezza: somma(s.catena.viste), binario: s.catena.binario })
+      bordi.push({ codici: s.catena.codici, lunghezza: s.a - s.da, larghezza: somma(s.catena.viste), binario: s.catena.binario, lati: [{ campo: s.campo, lato: s.lato }] })
     }
   }
   for (const gruppo of perDivisione.values()) {
@@ -440,13 +445,14 @@ function bordiDaSemi(semi: SemiBordo[]): BordoSezione[] {
           codici, lunghezza: comune,
           larghezza: somma(a.catena.viste) + somma(b.catena.viste.slice(nd)),
           binario: a.catena.binario === b.catena.binario ? a.catena.binario : 0,
+          lati: [{ campo: a.campo, lato: a.lato }, { campo: b.campo, lato: b.lato }],
         })
       }
     }
     // Lato di una divisione senza riempimento di fronte: la sua catena da sola.
     for (const s of gruppo) {
       if (accoppiati.has(s) || s.catena.codici.length === 0) continue
-      bordi.push({ codici: [...s.catena.codici].reverse(), lunghezza: s.a - s.da, larghezza: somma(s.catena.viste), binario: s.catena.binario })
+      bordi.push({ codici: [...s.catena.codici].reverse(), lunghezza: s.a - s.da, larghezza: somma(s.catena.viste), binario: s.catena.binario, lati: [{ campo: s.campo, lato: s.lato }] })
     }
   }
   return bordi

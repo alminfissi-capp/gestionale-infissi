@@ -2,8 +2,7 @@
  * Trasmittanza di una voce e riepilogo del rilievo: aree (aree.ts) + Uf degli incroci (incroci.ts)
  * + Ug scritto a mano + Psi dalla tabella FP. Raccoglie tutti i motivi di blocco, non solo il primo.
  */
-import type { EsitoAree } from './aree'
-import type { BordoSezione } from '../calcolo/geometria'
+import type { BordoPesato, EsitoAree } from './aree'
 import { calcolaUw, psiVetro, type Grandezze, type ParametriVetro, type RigaPsi } from './formula'
 import { cercaUf, type RigaIncrocio } from './incroci'
 import type { ParametriRilievoT } from './parametri'
@@ -59,11 +58,11 @@ export function calcolaTrasmittanzaVoce(a: {
 }
 
 /**
- * Uf medio della voce dalle sue sezioni: Uf di ogni incrocio (come FP) pesato sull'area della sezione
- * (lunghezza x larghezza). Pesatura DEDOTTA, da confermare sul banco di prova. Null se un incrocio manca.
+ * Uf medio della voce dalle sue sezioni: Uf di ogni incrocio (come FP) pesato sulla parte dell'Af della
+ * sezione, divisa come FP PRO (pesi-uf.ts). Null se un incrocio manca.
  */
 export function ufDaBordi(
-  bordi: BordoSezione[], serieDi: (codice: string) => string | null, righe: RigaIncrocio[],
+  bordi: Pick<BordoPesato, 'codici' | 'binario' | 'area'>[], serieDi: (codice: string) => string | null, righe: RigaIncrocio[],
 ): { uf: number | null; incroci: IncrocioUsato[]; motivi: string[]; avvisi: string[] } {
   const motivi: string[] = []
   const avvisi: string[] = []
@@ -76,7 +75,7 @@ export function ufDaBordi(
     if ('bloccato' in e) { motivi.push(e.bloccato); continue }
     if (e.avviso) avvisi.push(e.avviso)
     const chiave = `${b.codici.join('+')}#${b.binario}`
-    const area = (b.lunghezza * b.larghezza) / 1e6
+    const area = b.area
     const prima = usati.get(chiave)
     if (prima) prima.area += area
     else usati.set(chiave, { codici: b.codici, binario: b.binario, uf: e.uf, origine: e.origine, area })

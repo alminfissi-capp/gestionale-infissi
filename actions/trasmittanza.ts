@@ -14,6 +14,7 @@ import { alberoDellaVoce, codiceDaDxf } from '@/lib/fppro/calcolo/voce'
 import { motivoVoceNonCalcolabile } from '@/lib/fppro/calcolo/trasferimento'
 import type { SezioneProfilo } from '@/lib/fppro/dxf-sezione'
 import { areeVoce } from '@/lib/fppro/trasmittanza/aree'
+import { valoreNod, type CoppiaNod } from '@/lib/fppro/nod'
 import { parametriVoce, type ParametriVetro, type RigaPsi } from '@/lib/fppro/trasmittanza/formula'
 import type { RigaIncrocio } from '@/lib/fppro/trasmittanza/incroci'
 import { leggiOverride, leggiParametri, normaComune, zonaDelCertificato, zonaProposta, type ParametriRilievoT } from '@/lib/fppro/trasmittanza/parametri'
@@ -91,15 +92,25 @@ async function caricaTrasmittanze(supabase: Supabase, orgId: string, rilievoId: 
     accostamenti.set(r.nome, [...(accostamenti.get(r.nome) ?? []), { profili: r.profili, nodi: r.nodi }])
   }
 
-  // Codici dei profili (anche telai e anta scelti in cantiere) con la loro serie.
+  // Codici dei profili (anche telai e anta scelti in cantiere) con la loro serie, e vetri usati.
   const codici = new Set<string>()
+  const vetriUsati = new Set<string>()
   for (const v of vociFp) {
     const s = perStruttura.get(v.fp!.strutturaId)
     if (!s || s.errore) continue
     for (const n of tuttiNodi(alberoDellaVoce({ albero: s.albero, telai: v.fp!.telai, anta: v.fp!.anta ?? undefined }))) {
-      for (const p of n.pezzi) if (p.dxf && !RIEMPIMENTI.has(p.tipo)) codici.add(codiceDaDxf(p.dxf).toUpperCase())
+      for (const p of n.pezzi) {
+        if (p.dxf && !RIEMPIMENTI.has(p.tipo)) codici.add(codiceDaDxf(p.dxf).toUpperCase())
+        else if (p.dxf) vetriUsati.add(p.dxf.toUpperCase())
+      }
     }
+    for (const x of Object.values(v.fp!.vetri ?? {})) vetriUsati.add(`GLASSES\\${x.codice}.DXF`.toUpperCase())
   }
+  // Coppie profilo + vetro dei NOD di FP PRO (luce, Ag e Lg come FP): solo i vetri delle voci.
+  const righeNod = (await inLista<{ profilo: string; riempimento: string; valori: (number | string)[] }>(supabase, orgId, 'fp_nod_riempimenti',
+    'id, profilo, riempimento, valori', 'riempimento', [...vetriUsati], 'id'))
+    .flatMap(r => r.valori.map((v): CoppiaNod => ({ profilo: r.profilo, riempimento: r.riempimento, valore: Number(v) })))
+  const nod = (profilo: string, riempimento: string) => valoreNod(righeNod, profilo, riempimento)
   const sezioni = new Map((await inLista<{ codice: string; vista: number | null; aletta: number | null }>(supabase, orgId, 'fp_profili_sezioni',
     'fp_id, codice, vista, aletta', 'codice', [...codici])).map(s => [s.codice.trim().toUpperCase(), s]))
   const sezione = (codice: string): SezioneProfilo | null => {
@@ -139,7 +150,8 @@ async function caricaTrasmittanze(supabase: Supabase, orgId: string, rilievoId: 
       L: fp.larghezza!, H: fp.altezza!, L0: s.l_nominale ?? fp.larghezza!, H0: s.h_nominale ?? fp.altezza!,
       quote: fp.quote ?? {}, accostamenti: accostamenti.get(s.nome) ?? [],
       pannelliScelti: Object.fromEntries(Object.entries(fp.pannelli ?? {}).map(([k, x]) => [k, x.codice])),
-    }, sezione)
+      vetriScelti: Object.fromEntries(Object.entries(fp.vetri ?? {}).map(([k, x]) => [k, x.codice])),
+    }, sezione, nod)
     const esito = calcolaTrasmittanzaVoce({
       aree, serieDi: c => serieDi.get(c.toUpperCase()) ?? null,
       materiale: materialeDi.get(nomeSerie.trim().toUpperCase()) ?? null,
