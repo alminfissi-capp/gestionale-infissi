@@ -5,6 +5,7 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { createClient } from '@supabase/supabase-js'
 import { alberoDellaVoce } from '../../lib/fppro/calcolo/voce'
 import { RIGA_COPPIE, type DizionarioCoppie } from '../../lib/fppro/calcolo/coppie'
+import { RIGA_FERMAVETRI, type RegoleFermavetri } from '../../lib/fppro/calcolo/fermavetri'
 import type { VarianteAccostamenti } from '../../lib/fppro/calcolo/accostamenti'
 import { eOscurante } from '../../lib/fppro/calcolo/oscuranti'
 import { valoreNod, type CoppiaNod } from '../../lib/fppro/nod'
@@ -41,8 +42,10 @@ for (let i = 0; i < idStrutture.length; i += 100) {
 }
 const varianti = new Map<string, VarianteAccostamenti[]>()
 let dizionario: DizionarioCoppie | null = null
+let regole: RegoleFermavetri | null = null
 for (const r of await tutte<{ nome: string; profili: string; nodi: VarianteAccostamenti['nodi'] }>('fp_accostamenti', 'nome, profili, nodi', q => q.eq('presente', true))) {
   if (r.nome === RIGA_COPPIE) { dizionario = r.nodi as unknown as DizionarioCoppie; continue }
+  if (r.nome === RIGA_FERMAVETRI) { regole = r.nodi as unknown as RegoleFermavetri; continue }
   varianti.set(r.nome, [...(varianti.get(r.nome) ?? []), { profili: r.profili, nodi: r.nodi }])
 }
 const righeNod = (await tutte<{ profilo: string; riempimento: string; valori: (number | string)[] }>('fp_nod_riempimenti', 'profilo, riempimento, valori', q => q.eq('presente', true)))
@@ -54,6 +57,8 @@ const sezioni = new Map((await tutte<{ codice: string; vista: number | null; ale
   .map(s => [s.codice.trim().toUpperCase(), s]))
 const sezione = (c: string) => { const s = sezioni.get(c.trim().toUpperCase()); return s && Number(s.vista) > 0 ? { vista: Number(s.vista), aletta: Number(s.aletta ?? 0) } : null }
 
+const spessori: Record<string, number> = Object.fromEntries((await tutte<{ codice: string; spessore: number | null }>('fp_vetri', 'codice, spessore', q => q.eq('presente', true)))
+  .filter(r => Number(r.spessore) > 0).map(r => [r.codice.toUpperCase(), Number(r.spessore)]))
 const cliente = (c: Record<string, string | null> | null | undefined) => !c ? '?' : c.tipo === 'azienda' && c.ragione_sociale ? c.ragione_sociale : [c.nome, c.cognome].filter(Boolean).join(' ') || c.ragione_sociale || '?'
 const tutti = (n: NodoStruttura[]): NodoStruttura[] => n.flatMap(x => [x, ...tutti(x.figli)])
 
@@ -74,6 +79,7 @@ for (const v of voci) {
     pannelliScelti: Object.fromEntries(Object.entries(fp.pannelli ?? {}).map(([k, x]) => [k, x.codice])),
     vetriScelti: Object.fromEntries(Object.entries(fp.vetri ?? {}).map(([k, x]) => [k, x.codice])),
     ...(dizionario ? { coppie: { dizionario, nodProfili: nod } } : {}),
+    ...(regole ? { fermavetri: { regole, spessori } } : {}),
   }, sezione, nod)
   if ('bloccato' in esito) {
     for (const m of esito.bloccato) bloccate.set(m, [...(bloccate.get(m) ?? []), etichetta])

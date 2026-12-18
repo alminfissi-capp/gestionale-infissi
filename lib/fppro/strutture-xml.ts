@@ -167,6 +167,12 @@ export interface NodoStruttura {
    * strutture lette prima di VERSIONE_LETTURA 13.
    */
   lati?: boolean[]
+  /**
+   * Gruppo di fermavetri del riempimento (PaneTableCode del nodo 8650): in FP PRO la tabella
+   * combinazioniriempimenti dice per ogni spessore di vetro quale fermavetro usare. Assente prima di
+   * VERSIONE_LETTURA 14.
+   */
+  gruppoRiempimento?: string
   pezzi: PezzoStruttura[]
   accessori: AccessorioStruttura[]
   kit: KitStruttura[]
@@ -326,6 +332,7 @@ function nodo(n: Ogg): NodoStruttura {
     ante: macro ? lista(macro.FP_MACRO_SASH).map(attributi) : [],
     ird: lista(n.FP_IRD).map(i => testo(i.FileName) ?? ''),
     ...(lista(n.FP_IRD).length === 4 ? { lati: lista(n.FP_IRD).map(i => (num(i.Thickness) ?? 0) > 0) } : {}),
+    ...(testo(n.PaneTableCode) ? { gruppoRiempimento: testo(n.PaneTableCode)!.toUpperCase() } : {}),
     pezzi: lista(n.FP_PIECE).map(p => {
       const dxf = testo(p.DXF) ?? ''
       const sx = giunto(p, 'LEFTUPPER', 'SX')

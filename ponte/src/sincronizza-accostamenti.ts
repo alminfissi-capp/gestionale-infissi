@@ -17,6 +17,7 @@ import { accostamentiDaCampione, accostamentiPlausibili, firmaProfili } from '..
 import { aBlocchi } from '../../lib/fppro/sync-tabelle.ts'
 import { coppieNod } from '../../lib/fppro/nod.ts'
 import { aggiungiCoppie, coppieDaCampione, RIGA_COPPIE, type DizionarioCoppie } from '../../lib/fppro/calcolo/coppie.ts'
+import { RIGA_FERMAVETRI } from '../../lib/fppro/calcolo/fermavetri.ts'
 import { eOscurante } from '../../lib/fppro/calcolo/oscuranti.ts'
 import { log } from './log.ts'
 
@@ -179,7 +180,7 @@ export async function sincronizzaAccostamenti(
     const { error } = await supabase.from('fp_accostamenti').upsert(blocco, { onConflict: 'organization_id,nome,profili' })
     if (error) throw new Error(`fp_accostamenti: ${error.message}`)
   }
-  const assenti = [...esistenti.entries()].filter(([k, e]) => e.presente && !migliori.has(k) && k !== chiaveCoppie).map(([, e]) => e.id)
+  const assenti = [...esistenti.entries()].filter(([k, e]) => e.presente && !migliori.has(k) && k !== chiaveCoppie && k !== `${RIGA_FERMAVETRI}|*`).map(([, e]) => e.id)
   for (const blocco of aBlocchi(assenti, 200)) {
     const { error } = await supabase.from('fp_accostamenti').update({ presente: false, sincronizzato_at: ora })
       .eq('organization_id', orgId).in('id', blocco)

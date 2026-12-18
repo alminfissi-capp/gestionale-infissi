@@ -9,7 +9,7 @@ import { impostaLog, log } from './log.ts'
 import { sincronizza } from './sincronizza.ts'
 import { improntaStrutture } from './sincronizza-strutture.ts'
 
-const VERSIONE = '1.12.1'
+const VERSIONE = '1.13.0'
 const GIRO_MS = 30_000
 // Ogni quanti giri (30 s) si guarda se in FP PRO ci sono strutture nuove o cambiate.
 const GIRI_CONTROLLO_STRUTTURE = 4
