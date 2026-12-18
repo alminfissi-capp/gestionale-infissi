@@ -11,7 +11,7 @@ import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { salvaParametriTrasmittanza, salvaTrasmittanzaVoce, type DatiTrasmittanze, type VoceTrasmittanza } from '@/actions/trasmittanza'
+import { emettiCertificati, salvaParametriTrasmittanza, salvaTrasmittanzaVoce, type DatiTrasmittanze, type VoceTrasmittanza } from '@/actions/trasmittanza'
 import { leggiUg } from '@/lib/fppro/trasmittanza/formula'
 import { ZONE, esitoLimite, type Zona } from '@/lib/fppro/trasmittanza/limiti'
 import { nomeCliente } from './ElencoRilievi'
@@ -106,7 +106,9 @@ export default function Trasmittanze({ rilievoId, dati }: { rilievoId: string; d
   const stampa = async () => {
     setInCorso('stampa')
     try {
-      toast.info('Stampa dei certificati non ancora disponibile')
+      const r = await emettiCertificati(rilievoId)
+      if ('errore' in r) { toast.error(r.errore); return }
+      window.open(`/rilievo/${rilievoId}/trasmittanze?c=${r.id}`, '_blank')
     } finally {
       setInCorso(null)
     }

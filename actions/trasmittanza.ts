@@ -19,6 +19,8 @@ import type { RigaIncrocio } from '@/lib/fppro/trasmittanza/incroci'
 import { leggiOverride, leggiParametri, normaComune, zonaProposta, type ParametriRilievoT } from '@/lib/fppro/trasmittanza/parametri'
 import { calcolaTrasmittanzaVoce, motiviStampa, type EsitoVoceTrasmittanza, type VoceRilievoT } from '@/lib/fppro/trasmittanza/voce'
 import { STAMPA_CERTIFICATI_ATTIVA } from '@/lib/fppro/trasmittanza/stato'
+import { creaFotografia, differenzeDaOggi, type FotografiaCertificati, type VoceDaFotografare } from '@/lib/fppro/trasmittanza/fotografia'
+import { getSettings } from '@/actions/impostazioni'
 import type { Zona } from '@/lib/fppro/trasmittanza/limiti'
 import type { VoceFpDati } from '@/types/rilievo-fp'
 import type { ClienteSnapshotRilievo } from '@/types/rilievo-veloce'
@@ -210,5 +212,76 @@ export async function salvaTrasmittanzaVoce(voceId: string, p: Partial<Parametri
     return { ok: true }
   } catch (e) {
     return { errore: messaggio(e, 'Vetro della voce non salvato') }
+  }
+}
+
+/**
+ * Emette i certificati: ricalcola, rifiuta se qualcosa blocca la stampa, salva la fotografia.
+ * La stampa legge poi solo la fotografia.
+ */
+export async function emettiCertificati(rilievoId: string): Promise<{ id: string } | { errore: string }> {
+  await requireAccesso('rilievo', 'scrittura')
+  try {
+    const supabase = await createClient()
+    const orgId = await getOrgId()
+    const dati = await caricaTrasmittanze(supabase, orgId, rilievoId)
+    if ('errore' in dati) return dati
+    if (dati.stampa.motivi.length > 0) return { errore: dati.stampa.motivi.join('. ') }
+    const zona = dati.parametri.zona ?? dati.zonaProposta
+    if (!zona) return { errore: 'Manca la zona climatica' }
+    const voci: VoceDaFotografare[] = []
+    for (const v of dati.voci) {
+      if (!v.fp) continue
+      if (!v.esito?.ok || !v.parametri) return { errore: `Voce ${v.numero} non calcolabile` }
+      voci.push({ numero: v.numero, descrizione: v.descrizione, serie: v.serie, L: v.L, H: v.H, quantita: v.quantita, esito: v.esito, parametri: v.parametri })
+    }
+    const impostazioni = await getSettings()
+    const fotografia = creaFotografia({
+      creato: new Date().toISOString(), cliente: dati.cliente,
+      comune: dati.parametri.comune ?? dati.cliente.citta ?? '', zona,
+      azienda: {
+        ragioneSociale: impostazioni?.denominazione ?? '', indirizzo: impostazioni?.indirizzo ?? '',
+        piva: impostazioni?.piva ?? '', logo: impostazioni?.logo_url ?? null,
+      },
+      voci, sincronizzazione: dati.sincronizzazione,
+    })
+    const { data: utente } = await supabase.auth.getUser()
+    const { data, error } = await supabase.from('rilievo_certificati_trasmittanza')
+      .insert({ organization_id: orgId, rilievo_id: rilievoId, creato_da: utente.user?.id ?? null, dati: fotografia })
+      .select('id').single()
+    if (error) throw new Error(error.message)
+    return { id: data.id as string }
+  } catch (e) {
+    return { errore: messaggio(e, 'Certificati non emessi') }
+  }
+}
+
+/**
+ * Certificato salvato (id, oppure l'ultimo del rilievo) con le differenze rispetto a un ricalcolo di oggi:
+ * il documento resta quello stampato, l'avviso dice solo che oggi uscirebbe diverso.
+ */
+export async function getCertificato(p: { id?: string; rilievoId: string }): Promise<{ id: string; fotografia: FotografiaCertificati; differenze: string[] } | { errore: string }> {
+  await requireAccesso('rilievo')
+  try {
+    const supabase = await createClient()
+    const orgId = await getOrgId()
+    let q = supabase.from('rilievo_certificati_trasmittanza').select('id, dati').eq('organization_id', orgId).eq('rilievo_id', p.rilievoId)
+    if (p.id) q = q.eq('id', p.id)
+    const { data, error } = await q.order('creato_at', { ascending: false }).limit(1).maybeSingle()
+    if (error) throw new Error(error.message)
+    if (!data) return { errore: 'Nessun certificato emesso per questo rilievo' }
+    const fotografia = data.dati as FotografiaCertificati
+    let differenze: string[] = []
+    try {
+      const oggi = await caricaTrasmittanze(supabase, orgId, p.rilievoId)
+      if (!('errore' in oggi)) {
+        differenze = differenzeDaOggi(fotografia, new Map(oggi.voci.filter(v => v.esito).map(v => [v.numero, v.esito!])))
+      }
+    } catch {
+      differenze = ['Ricalcolo di oggi non riuscito: impossibile confrontare']
+    }
+    return { id: data.id as string, fotografia, differenze }
+  } catch (e) {
+    return { errore: messaggio(e, 'Certificato non disponibile') }
   }
 }
