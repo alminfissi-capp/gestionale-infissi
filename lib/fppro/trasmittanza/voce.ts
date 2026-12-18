@@ -3,6 +3,7 @@
  * + Ug scritto a mano + Psi dalla tabella FP. Raccoglie tutti i motivi di blocco, non solo il primo.
  */
 import type { EsitoAree } from './aree'
+import type { BordoSezione } from '../calcolo/geometria'
 import { calcolaUw, psiVetro, type Grandezze, type ParametriVetro, type RigaPsi } from './formula'
 import { cercaUf, type RigaIncrocio } from './incroci'
 import type { ParametriRilievoT } from './parametri'
@@ -34,41 +35,58 @@ export function calcolaTrasmittanzaVoce(a: {
     if (psiG === null) motivi.push('Psi del vetro non trovato in FP PRO per questo materiale, basso emissivo e canalina')
   }
 
-  const usati = new Map<string, IncrocioUsato>()
+  let uf: number | null = null
+  let incroci: IncrocioUsato[] = []
   if (!('bloccato' in a.aree)) {
     if (a.aree.pannelli > 0) motivi.push('Voce con pannelli: pannelli non ancora gestiti nei certificati (in FP PRO manca l\'Up)')
     avvisi.push(...a.aree.avvisi)
-    if (a.aree.bordi.length === 0) motivi.push('Nessuna sezione di profili trovata nella voce')
-    for (const b of a.aree.bordi) {
-      const mancaSerie = b.codici.filter(c => !a.serieDi(c))
-      if (mancaSerie.length > 0) { motivi.push(`Serie non trovata per ${mancaSerie.join(', ')}`); continue }
-      const e = cercaUf(a.incroci, { profili: b.codici.map(c => ({ serie: a.serieDi(c)!, codice: c })), binario: b.binario })
-      if ('bloccato' in e) { motivi.push(e.bloccato); continue }
-      if (e.avviso) avvisi.push(e.avviso)
-      const chiave = `${b.codici.join('+')}#${b.binario}`
-      const area = (b.lunghezza * b.larghezza) / 1e6
-      const prima = usati.get(chiave)
-      if (prima) prima.area += area
-      else usati.set(chiave, { codici: b.codici, binario: b.binario, uf: e.uf, origine: e.origine, area })
-    }
+    const r = ufDaBordi(a.aree.bordi, a.serieDi, a.incroci)
+    motivi.push(...r.motivi)
+    avvisi.push(...r.avvisi)
+    uf = r.uf
+    incroci = r.incroci
   }
 
   const unici = [...new Set(motivi)]
-  if (unici.length > 0 || 'bloccato' in a.aree || !a.parametri || psiG === null) return { ok: false, motivi: unici }
-
-  const incroci = [...usati.values()]
-  for (const i of incroci.filter(i => i.origine === 'serie')) {
-    avvisi.push(`Uf di serie (nessun incrocio in FP PRO) per ${i.codici.join(' + ')}`)
+  if (unici.length > 0 || 'bloccato' in a.aree || !a.parametri || psiG === null || uf === null) {
+    return { ok: false, motivi: unici.length > 0 ? unici : ['Uf dei profili non calcolabile'] }
   }
-  // Uf medio pesato sulle aree delle sezioni: DEDOTTO, da confermare sul banco di prova.
-  const areaTot = incroci.reduce((s, i) => s + i.area, 0)
-  if (!(areaTot > 0)) return { ok: false, motivi: ['Sezioni dei profili senza larghezza'] }
-  const uf = incroci.reduce((s, i) => s + i.uf * i.area, 0) / areaTot
   const grandezze: Grandezze = {
     ag: a.aree.ag, ap: a.aree.ap, af: a.aree.af, lg: a.aree.lg, lp: a.aree.lp,
     ug: a.parametri.ug, up: 0, uf, psiG, psiP: 0,
   }
   return { ok: true, grandezze, ...calcolaUw(grandezze), incroci, avvisi: [...new Set(avvisi)] }
+}
+
+/**
+ * Uf medio della voce dalle sue sezioni: Uf di ogni incrocio (come FP) pesato sull'area della sezione
+ * (lunghezza x larghezza). Pesatura DEDOTTA, da confermare sul banco di prova. Null se un incrocio manca.
+ */
+export function ufDaBordi(
+  bordi: BordoSezione[], serieDi: (codice: string) => string | null, righe: RigaIncrocio[],
+): { uf: number | null; incroci: IncrocioUsato[]; motivi: string[]; avvisi: string[] } {
+  const motivi: string[] = []
+  const avvisi: string[] = []
+  const usati = new Map<string, IncrocioUsato>()
+  if (bordi.length === 0) motivi.push('Nessuna sezione di profili trovata nella voce')
+  for (const b of bordi) {
+    const mancaSerie = b.codici.filter(c => !serieDi(c))
+    if (mancaSerie.length > 0) { motivi.push(`Serie non trovata per ${mancaSerie.join(', ')}`); continue }
+    const e = cercaUf(righe, { profili: b.codici.map(c => ({ serie: serieDi(c)!, codice: c })), binario: b.binario })
+    if ('bloccato' in e) { motivi.push(e.bloccato); continue }
+    if (e.avviso) avvisi.push(e.avviso)
+    const chiave = `${b.codici.join('+')}#${b.binario}`
+    const area = (b.lunghezza * b.larghezza) / 1e6
+    const prima = usati.get(chiave)
+    if (prima) prima.area += area
+    else usati.set(chiave, { codici: b.codici, binario: b.binario, uf: e.uf, origine: e.origine, area })
+  }
+  const incroci = [...usati.values()]
+  for (const i of incroci.filter(i => i.origine === 'serie')) avvisi.push(`Uf di serie (nessun incrocio in FP PRO) per ${i.codici.join(' + ')}`)
+  const areaTot = incroci.reduce((t, i) => t + i.area, 0)
+  if (motivi.length === 0 && !(areaTot > 0)) motivi.push('Sezioni dei profili senza larghezza')
+  const uf = motivi.length === 0 ? incroci.reduce((t, i) => t + i.uf * i.area, 0) / areaTot : null
+  return { uf, incroci, motivi: [...new Set(motivi)], avvisi }
 }
 
 export interface VoceRilievoT { id: string; numero: number; descrizione: string; quantita: number; fp: boolean }

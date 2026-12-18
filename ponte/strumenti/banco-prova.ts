@@ -7,10 +7,9 @@
 // Risultati in C:\WinStudioPonte\banco (fuori da FP_PRO e dal repository: contengono clienti).
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { XMLParser } from 'fast-xml-parser'
 import { apriDbSolaLettura } from '../src/mysql-sola-lettura'
-import { OPZIONI_XML, strutturaDaXml } from '../../lib/fppro/strutture-xml'
-import { sezioneDaDxf } from '../../lib/fppro/dxf-sezione'
+import { strutturaDaXml } from '../../lib/fppro/strutture-xml'
+import { ARCHIVIO, USCITA, leggiXml, manoDa, sezioneArchivio as sezione } from './commesse-fp'
 import { calcolaVoce, codiceDaDxf, type InputVoce, type ListinoCalcolo } from '../../lib/fppro/calcolo/voce'
 import { regoleDaElenchi, type RigaKitCatalogo } from '../../lib/fppro/calcolo/accessori'
 import { LARGHEZZE_PREDEFINITE, pezziECampi } from '../../lib/fppro/calcolo/geometria'
@@ -23,8 +22,6 @@ import type { ProfiloCalcolo } from '../../lib/fppro/calcolo/tipi'
 
 process.loadEnvFile(process.env.PONTE_ENV ?? 'C:\\WinStudioPonte\\.env')
 const filtro = process.argv[2] ?? ''
-const ARCHIVIO = 'C:\\FP_PRO\\ARCHIVI_EDILSIDER_NEW'
-const USCITA = 'C:\\WinStudioPonte\\banco'
 
 const db = await apriDbSolaLettura({
   host: process.env.FP_MYSQL_HOST, port: Number(process.env.FP_MYSQL_PORT), user: process.env.FP_MYSQL_USER,
@@ -59,37 +56,6 @@ interface EsitoVoce {
   confronto: ConfrontoAccessori
   avvisi: string[]
   errore?: string
-}
-
-const leggiXml = (file: string) => new XMLParser(OPZIONI_XML).parse(
-  new TextDecoder('windows-1252').decode(readFileSync(file))
-    .replace(/<picture[^>]*>[\s\S]*?<\/picture>/g, '').replace(/<picture_alt_sight[^>]*>[\s\S]*?<\/picture_alt_sight>/g, ''),
-) as { FP_JOBRECORD: Riga & { FP_TREE: unknown } }
-
-/** Mano usata da FP PRO: le righe con Apertura confermate dicono il lato. */
-function manoDa(xml: string): 'sx' | 'dx' | null {
-  let dx = 0
-  let sx = 0
-  for (const m of xml.matchAll(/<FP_FITTING [^>]*>/g)) {
-    const a = /Apertura="(\d)"/.exec(m[0])?.[1]
-    if (!a || !/Confirmed="1"/.test(m[0])) continue
-    if (a === '1') dx++
-    if (a === '2') sx++
-  }
-  return dx > sx ? 'dx' : sx > dx ? 'sx' : null
-}
-
-const sezioni = new Map<string, { vista: number; aletta: number } | null>()
-function sezione(dxf: string) {
-  if (!sezioni.has(dxf)) {
-    try {
-      const sez = sezioneDaDxf(new TextDecoder('windows-1252').decode(readFileSync(join(ARCHIVIO, 'DXF', dxf))))
-      sezioni.set(dxf, sez ? { vista: sez.vista, aletta: sez.aletta } : null)
-    } catch {
-      sezioni.set(dxf, null)
-    }
-  }
-  return sezioni.get(dxf) ?? null
 }
 
 // Accostamenti di FP PRO (ACCOSTAMENTI=1): per ogni struttura una voce campione (un'altra voce)

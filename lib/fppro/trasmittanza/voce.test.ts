@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { AreeVoce } from './aree'
 import type { RigaIncrocio } from './incroci'
 import type { RigaPsi } from './formula'
-import { calcolaTrasmittanzaVoce, riepilogoRilievo, type EsitoVoceTrasmittanza, type VoceRilievoT } from './voce'
+import { calcolaTrasmittanzaVoce, riepilogoRilievo, ufDaBordi, type EsitoVoceTrasmittanza, type VoceRilievoT } from './voce'
 
 const aree: AreeVoce = {
   ag: 1.5, ap: 0, af: 0.5, lg: 5, lp: 0, vetri: 1, pannelli: 0, avvisi: [],
@@ -77,5 +77,19 @@ describe('riepilogoRilievo', () => {
   it('voce FP senza esito: bloccata', () => {
     const r = riepilogoRilievo([{ id: 'z', numero: 9, descrizione: '', quantita: 1, fp: true }], new Map())
     expect(r.bloccate).toHaveLength(1)
+  })
+})
+
+describe('ufDaBordi', () => {
+  it('media pesata e incroci usati, senza Ug ne Psi', () => {
+    const r = ufDaBordi(aree.bordi, () => 'S', incroci)
+    expect(r.motivi).toEqual([])
+    expect(r.uf).toBeCloseTo(1.9, 6)
+    expect(r.incroci.map(i => i.uf)).toEqual([1.6, 2.0])
+  })
+  it('incrocio mancante: motivo, Uf null', () => {
+    const r = ufDaBordi([{ codici: ['Z1', 'Z2'], lunghezza: 1, larghezza: 1, binario: 0 }], () => 'ALTRA', incroci)
+    expect(r.uf).toBeNull()
+    expect(r.motivi.join()).toContain('Z1')
   })
 })
