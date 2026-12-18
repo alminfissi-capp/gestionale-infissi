@@ -5,9 +5,9 @@ import { XMLParser } from 'fast-xml-parser'
 import { OPZIONI_XML, strutturaDaXml } from '../strutture-xml'
 import { commessaFp } from '../__fixtures__/commesse'
 import { LARGHEZZE_PREDEFINITE, pezziECampi } from '../calcolo/geometria'
-import { accostamentiDaCampione, firmaProfili } from '../calcolo/accostamenti'
+import { accostamentiDaCampione, applicaAccostamenti, firmaProfili } from '../calcolo/accostamenti'
 import { codiceDaDxf } from '../calcolo/voce'
-import { areeVoce, type AreeVoce } from './aree'
+import { areeVoce, areaVetroFp, INCASSO_VETRO_FP, type AreeVoce } from './aree'
 
 const ekos = strutturaDaXml(new XMLParser(OPZIONI_XML).parse(
   new TextDecoder('windows-1252').decode(readFileSync(join(__dirname, '..', '__fixtures__', 'ekos-2-ante.str.xml'))),
@@ -58,14 +58,19 @@ describe('areeVoce', () => {
     expect(binari).toEqual(new Set([1, 3]))
     expect(r.bordi.filter(b => b.codici.filter(c => c === 'TT8011').length === 2).map(b => b.binario)).toEqual([0])
   })
-  it('172-26G porta: vetri e pannelli separati, Ag + Ap + Af = L x H', () => {
-    const { dati, input, sezione } = conSezioni('172-26G')
-    const r = areeVoce(input, sezione) as AreeVoce
-    expect('bloccato' in r).toBe(false)
-    expect(r.vetri).toBe(2)
-    expect(r.pannelli).toBe(2)
-    expect(r.ap).toBeGreaterThan(0)
-    expect(r.ag + r.ap + r.af).toBeCloseTo(dati.l * dati.h / 1e6, 6)
+  it('172-26G porta con pannelli: bloccata finche\' l area del pannello di FP non e\' verificata', () => {
+    const { input, sezione } = conSezioni('172-26G')
+    const r = areeVoce(input, sezione)
+    expect('bloccato' in r && r.bloccato.join()).toContain('pannell')
+  })
+  it('Ag dalle misure di taglio dei vetri (non dalla zona fra i profili), Af = L x H - Ag', () => {
+    const { dati, input, sezione } = conSezioni('170-26G')
+    const nodi = { '10': { ante: { sx: 0, dx: 0, basso: 0, alto: 0, fuga: -90 } } }
+    const r = areeVoce({ ...input, accostamenti: [{ profili: input.accostamenti[0].profili, nodi }] }, sezione) as AreeVoce
+    const albero = applicaAccostamenti(input.albero, nodi)
+    const { campi } = pezziECampi(albero, input, LARGHEZZE_PREDEFINITE, d => sezione(codiceDaDxf(d)))
+    expect(r.ag).toBe(areaVetroFp(campi).ag)
+    expect(r.af).toBeCloseTo(dati.l * dati.h / 1e6 - r.ag, 6)
   })
   it('sezione mancante: bloccata col codice', () => {
     const { input, sezione } = conSezioni('170-26G')
@@ -97,5 +102,23 @@ describe('areeVoce: mai geometria stimata', () => {
     anta.pezzi = anta.pezzi.filter(p => p.indice !== 1 || p.tipo === 8150)
     const r = areeVoce({ albero, L: 1200, H: 1400, L0: 1200, H0: 1400, quote: {}, accostamenti: [] }, vista50)
     expect('bloccato' in r && r.bloccato.join()).toContain('Anta 2')
+  })
+})
+
+// Calcoli salvati in FP PRO (105-2024, PLANET62 AL_62UP, vetro 33.1/22/33.1): Ag = somma (vetro - 30) x (vetro - 30).
+describe('areaVetroFp: vetro tagliato meno 15 mm per lato, come i calcoli salvati in FP PRO', () => {
+  it('incasso 15 mm', () => expect(INCASSO_VETRO_FP).toBe(15))
+  it('voce 1: 2 vetri 517,45 x 2748 -> 2,649778', () => {
+    expect(areaVetroFp([{ l: 517.45, h: 2748 }, { l: 517.45, h: 2748 }]).ag).toBe(2.649778)
+  })
+  it('voce 3 (1 anta): 498 x 1708 -> 0,785304', () => expect(areaVetroFp([{ l: 498, h: 1708 }]).ag).toBe(0.785304))
+  it('voce 4 (anta + fisso): vetri diversi -> 7,085142', () => {
+    expect(areaVetroFp([{ l: 1407, h: 2786 }, { l: 1281, h: 2660 }]).ag).toBe(7.085142)
+  })
+  it('voce 7 (porta con sopraluce): 2,039568', () => {
+    expect(areaVetroFp([{ l: 774, h: 2182 }, { l: 900, h: 534 }]).ag).toBe(2.039568)
+  })
+  it('perimetro sulla stessa parte in vista (UNI EN ISO 10077-1)', () => {
+    expect(areaVetroFp([{ l: 498, h: 1708 }]).lg).toBe(4.292)
   })
 })

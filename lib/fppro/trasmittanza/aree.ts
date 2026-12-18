@@ -20,6 +20,27 @@ export type EsitoAree = AreeVoce | { bloccato: string[] }
 
 type InputAree = Pick<InputVoce, 'albero' | 'telai' | 'anta' | 'L' | 'H' | 'L0' | 'H0' | 'quote' | 'accostamenti' | 'pannelliScelti'>
 
+/**
+ * Parte del vetro che FP PRO conta in vista, per lato: Ag = somma di (vetro - 2 x 15) x (vetro - 2 x 15)
+ * sulle misure del vetro tagliato. Verificato al millesimo su 7 voci calcolate in FP PRO (105-2024:
+ * 2 ante, 1 anta, anta + fisso, porta con sopraluce; serie AL_62UP, vetro 33.1/22/33.1).
+ * DEDOTTO dai calcoli salvati: in FP PRO non e' scritto da nessuna parte che si sia trovata (database,
+ * DXF di profili e vetri, NOD, configurazioni). Da riverificare su altre serie e altri vetri.
+ */
+export const INCASSO_VETRO_FP = 15
+
+/** Ag (m²) e Lg (m) dei vetri dalle misure di taglio, come FP PRO; Lg sulla stessa parte in vista (UNI EN ISO 10077-1). */
+export function areaVetroFp(vetri: { l: number; h: number }[]): { ag: number; lg: number } {
+  let ag = 0, lg = 0
+  for (const v of vetri) {
+    const l = v.l - 2 * INCASSO_VETRO_FP
+    const h = v.h - 2 * INCASSO_VETRO_FP
+    ag += l * h
+    lg += 2 * (l + h)
+  }
+  return { ag: arrotonda(ag / 1e6, 6), lg: arrotonda(lg / 1000, 6) }
+}
+
 const tutti = (nodi: NodoStruttura[]): NodoStruttura[] => nodi.flatMap(n => [n, ...tutti(n.figli)])
 const RIEMPIMENTI = new Set([8510, 8500])
 const RIPORTI = new Set([8150, 8210, 8240, 8250])
@@ -66,19 +87,15 @@ export function areeVoce(input: InputAree, sezione: (codice: string) => SezioneP
     return { bloccato: geo.bordiNonCollocati.map(c => `Profilo ${c} in una posizione non ancora gestita per la trasmittanza`) }
   }
 
-  let ag = 0, ap = 0, lg = 0, lp = 0, vetri = 0, pannelli = 0
-  for (const c of geo.campi) {
-    const l = c.zona.x1 - c.zona.x0
-    const h = c.zona.y1 - c.zona.y0
-    const pannello = c.tipo === 'pannello' || Boolean(input.pannelliScelti?.[c.codiceNodo])
-    if (pannello) { ap += l * h; lp += 2 * (l + h); pannelli++ } else { ag += l * h; lg += 2 * (l + h); vetri++ }
+  const pannello = (c: (typeof geo.campi)[number]) => c.tipo === 'pannello' || Boolean(input.pannelliScelti?.[c.codiceNodo])
+  // Pannelli: come FP PRO ne conta l'area non e' ancora verificato su un calcolo salvato.
+  if (geo.campi.some(pannello)) {
+    return { bloccato: ['Voce con pannelli: l\'area del pannello come la conta FP PRO non e\' ancora verificata'] }
   }
-  const agM = arrotonda(ag / 1e6, 6)
-  const apM = arrotonda(ap / 1e6, 6)
-  const avvisi: string[] = []
+  // Vetri dalle misure di taglio (mai la zona fra i profili): Af = L x H - Ag, come FP PRO.
+  const { ag, lg } = areaVetroFp(geo.campi)
   return {
-    ag: agM, ap: apM, af: arrotonda(input.L * input.H / 1e6 - agM - apM, 6),
-    lg: arrotonda(lg / 1000, 6), lp: arrotonda(lp / 1000, 6),
-    bordi: geo.bordi, vetri, pannelli, avvisi,
+    ag, ap: 0, af: arrotonda(input.L * input.H / 1e6 - ag, 6), lg, lp: 0,
+    bordi: geo.bordi, vetri: geo.campi.length, pannelli: 0, avvisi: [],
   }
 }
