@@ -1,4 +1,4 @@
-// Stato della trasmittanza sulle voci con ante di tutti i rilievi: calcolabili dalla variante esatta,
+// Stato della trasmittanza sulle voci con ante di tutti i rilievi (aree e Uf degli incroci): calcolabili dalla variante esatta,
 // composte a coppie di profili (calcolo/coppie.ts) o bloccate, coi motivi raggruppati. Sola lettura.
 // Uso: npx vite-node ponte/strumenti/combinazioni-mancanti.ts — report fuori dal repo (nomi dei clienti).
 import { mkdirSync, writeFileSync } from 'node:fs'
@@ -10,6 +10,10 @@ import type { VarianteAccostamenti } from '../../lib/fppro/calcolo/accostamenti'
 import { eOscurante } from '../../lib/fppro/calcolo/oscuranti'
 import { valoreNod, type CoppiaNod } from '../../lib/fppro/nod'
 import { areeVoce, AVVISO_COMPOSTA } from '../../lib/fppro/trasmittanza/aree'
+import { ufDaBordi } from '../../lib/fppro/trasmittanza/voce'
+import type { RigaIncrocio } from '../../lib/fppro/trasmittanza/incroci'
+import { applicaFermavetri } from '../../lib/fppro/calcolo/fermavetri'
+import { codiceDaDxf } from '../../lib/fppro/calcolo/voce'
 import type { NodoStruttura } from '../../lib/fppro/strutture-xml'
 import type { VoceFpDati } from '../../types/rilievo-fp'
 
@@ -59,12 +63,15 @@ const sezione = (c: string) => { const s = sezioni.get(c.trim().toUpperCase()); 
 
 const spessori: Record<string, number> = Object.fromEntries((await tutte<{ codice: string; spessore: number | null }>('fp_vetri', 'codice, spessore', q => q.eq('presente', true)))
   .filter(r => Number(r.spessore) > 0).map(r => [r.codice.toUpperCase(), Number(r.spessore)]))
+const incroci = (await tutte<RigaIncrocio & { uf: number | null }>('fp_trasmittanze_incroci', 'uf, profili, binario', q => q.eq('presente', true)))
+  .map(r => ({ ...r, uf: r.uf === null ? null : Number(r.uf) }))
 const cliente = (c: Record<string, string | null> | null | undefined) => !c ? '?' : c.tipo === 'azienda' && c.ragione_sociale ? c.ragione_sociale : [c.nome, c.cognome].filter(Boolean).join(' ') || c.ragione_sociale || '?'
 const tutti = (n: NodoStruttura[]): NodoStruttura[] => n.flatMap(x => [x, ...tutti(x.figli)])
 
 let esatte = 0, composte = 0
 const bloccate = new Map<string, string[]>()
 const elencoComposte: string[] = []
+const elencoScorrevoli: string[] = []
 for (const v of voci) {
   const fp = v.fp!
   const s = strutture.get(fp.strutturaId)
@@ -81,6 +88,22 @@ for (const v of voci) {
     ...(dizionario ? { coppie: { dizionario, nodProfili: nod } } : {}),
     ...(regole ? { fermavetri: { regole, spessori } } : {}),
   }, sezione, nod)
+  const scorrevole = tutti(s.albero).some(n => n.tipo === 8620)
+  if (scorrevole) elencoScorrevoli.push(`${etichetta}: ${'bloccato' in esito ? esito.bloccato.join(' | ') : 'aree ok'}`)
+  if (!('bloccato' in esito)) {
+    // Uf degli incroci (come la pagina): serie dei profili dall'albero della voce.
+    const serieDi = new Map<string, string>()
+    const albero = applicaFermavetri(alberoDellaVoce({ albero: s.albero, telai: fp.telai, anta: fp.anta ?? undefined }),
+      Object.fromEntries(Object.entries(fp.vetri ?? {}).map(([k, x]) => [k, x.codice])), spessori, regole)
+    for (const n of tutti(albero)) for (const p of n.pezzi) if (p.dxf && p.serie) serieDi.set(codiceDaDxf(p.dxf).toUpperCase(), p.serie)
+    const uf = ufDaBordi(esito.bordi, c => serieDi.get(c.toUpperCase()) ?? null, incroci, esito.soloUfUniforme)
+    if (uf.motivi.length > 0) {
+      for (const m of uf.motivi) bloccate.set(`Uf: ${m}`, [...(bloccate.get(`Uf: ${m}`) ?? []), etichetta])
+      if (scorrevole) elencoScorrevoli[elencoScorrevoli.length - 1] += ` → Uf: ${uf.motivi.join(' | ')} [${uf.incroci.map(i => i.codici.join('+') + '=' + i.uf).join(', ')}]`
+      continue
+    }
+    if (scorrevole) elencoScorrevoli[elencoScorrevoli.length - 1] += ' → CALCOLABILE'
+  }
   if ('bloccato' in esito) {
     for (const m of esito.bloccato) bloccate.set(m, [...(bloccate.get(m) ?? []), etichetta])
   } else if (esito.avvisi.includes(AVVISO_COMPOSTA)) { composte++; elencoComposte.push(etichetta) }
@@ -88,6 +111,7 @@ for (const v of voci) {
 }
 const nBloccate = new Set([...bloccate.values()].flat()).size
 const righe = [`Voci FP con ante (persiane escluse): ${esatte + composte + nBloccate} — dalla variante esatta: ${esatte} — composte a coppie: ${composte} — bloccate: ${nBloccate}`, '']
+righe.push('SCORREVOLI', ...elencoScorrevoli.map(x => `  - ${x}`), '')
 righe.push('COMPOSTE A COPPIE', ...elencoComposte.map(x => `  - ${x}`), '', 'BLOCCATE, PER MOTIVO')
 for (const [m, vv] of [...bloccate].sort((a, b) => b[1].length - a[1].length)) {
   righe.push(`${vv.length} · ${m}`, ...vv.map(x => `    - ${x}`))
