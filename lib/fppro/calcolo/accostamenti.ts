@@ -62,7 +62,7 @@ export function accostamentiDaCampione(
     const r = n.pezzi.find(p => (p.tipo === 8510 || p.tipo === 8500) && p.reale)
     const z = zone[n.codice]
     if (!r?.reale || !z) return
-    const acc = { l: tondo(z.L - r.reale.l), h: tondo(z.H - r.reale.h) }
+    const acc = { l: tondo(z.L - r.reale.l), h: tondo(z.H - r.reale.h), vetro: r.dxf.toUpperCase() }
     esito[n.codice] = { ...esito[n.codice], riempimento: acc }
   })
   return esito
@@ -123,6 +123,6 @@ export function sceltaAccostamenti(
 
 /** Accostamenti plausibili: un campione strano (ante non trovate, misure sballate) non si salva. */
 export function accostamentiPlausibili(nodi: Record<string, AccostamentoNodo>): boolean {
-  const valori = Object.values(nodi).flatMap(a => [...Object.values(a.ante ?? {}), ...Object.values(a.riempimento ?? {})])
+  const valori = Object.values(nodi).flatMap(a => [...Object.values(a.ante ?? {}), ...(a.riempimento ? [a.riempimento.l, a.riempimento.h] : [])])
   return valori.length > 0 && valori.every(v => Number.isFinite(v) && Math.abs(v) <= 300)
 }

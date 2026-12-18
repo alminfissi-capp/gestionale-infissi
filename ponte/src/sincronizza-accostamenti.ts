@@ -21,7 +21,7 @@ import { eOscurante } from '../../lib/fppro/calcolo/oscuranti.ts'
 import { log } from './log.ts'
 
 /** Si alza quando cambia il modo di ricavare gli accostamenti: la cache si butta e si rilegge tutto. */
-const VERSIONE = 2
+const VERSIONE = 4
 const PAGINA = 1000
 
 interface Campione { nome: string; profili: string; nodi: Record<string, AccostamentoNodo>; coppie?: [string, number][] }

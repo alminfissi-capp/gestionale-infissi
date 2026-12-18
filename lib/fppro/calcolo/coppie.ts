@@ -47,19 +47,32 @@ const bordo = (c: Catena | undefined): string => {
   return c.codici.at(-1)?.toUpperCase() ?? '-'
 }
 
-/** Pezzi dell'anta i (sinistra, alto, destra, basso; 3 pezzi = senza basso, sopra lo zoccolo) */
+/**
+ * Pezzi dell'anta i (sinistra, alto, destra, basso). Con 3 pezzi l'anta sta sopra uno zoccolo (nodo 8120
+ * figlio dell'anta): in basso c'e' il profilo dello zoccolo (porte PLANET: soglia PL2058 + zoccolo UP61841A).
+ */
 function pezziAnta(n: NodoStruttura, i: number): Partial<Record<Lato, PezzoStruttura>> {
   const propri = n.pezzi.filter(p => p.indice === i && p.dxf && !RIEMPIMENTI.has(p.tipo) && !RIPORTI.has(p.tipo))
   const ordine: Lato[] = propri.length === 3 ? ['sinistra', 'alto', 'destra'] : ['sinistra', 'alto', 'destra', 'basso']
   if (propri.length < 3) return {}
-  return Object.fromEntries(ordine.map((l, j) => [l, propri[j]]).filter(([, p]) => p)) as Partial<Record<Lato, PezzoStruttura>>
+  const out = Object.fromEntries(ordine.map((l, j) => [l, propri[j]]).filter(([, p]) => p)) as Partial<Record<Lato, PezzoStruttura>>
+  if (!out.basso) {
+    const figlio = n.figli[Math.min(i, n.figli.length - 1)]
+    const zoccolo = figlio?.tipo === 8120 ? figlio.pezzi.find(p => p.dxf && !RIEMPIMENTI.has(p.tipo)) : undefined
+    if (zoccolo) out.basso = zoccolo
+  }
+  return out
 }
 
 export const chiaveAnta = (bordoZona: string, anta: string) => `A|${bordoZona}|${anta}`
-const chiaveFuga = (n: NodoStruttura, k: number) => {
+/**
+ * Fuga fra le ante: ante, riporto, numero di ante e telaio a sinistra. Il telaio conta: ES2354 + ES4303
+ * fa 44,3 col telaio ES4331 e 4,9 col telaio ES2350 (195-26G). Chiave: F|anta|riporto|anta|k|telaio.
+ */
+const chiaveFuga = (n: NodoStruttura, k: number, telaio: string) => {
   const a = pezziAnta(n, 0), b = pezziAnta(n, 1)
   const rip = n.pezzi.filter(p => RIPORTI.has(p.tipo)).map(p => codice(p.dxf)).sort().join('+') || '-'
-  return `F|${a.destra ? codice(a.destra.dxf) : '-'}|${rip}|${b.sinistra ? codice(b.sinistra.dxf) : '-'}|${k}`
+  return `F|${a.destra ? codice(a.destra.dxf) : '-'}|${rip}|${b.sinistra ? codice(b.sinistra.dxf) : '-'}|${k}|${telaio}`
 }
 const chiaveLuce = (asse: 'v' | 'h', p1: PezzoStruttura, p2: PezzoStruttura) => `S|${asse}|${codice(p1.dxf)}/${codice(p2.dxf)}`
 
@@ -130,6 +143,8 @@ export function coppieDaCampione(
 ): [string, number][] {
   const out: [string, number][] = []
   const tutti = tuttiNodi(albero)
+  // Le strutture che non si compongono non insegnano: i loro accostamenti sono spostati dai profili aggiunti.
+  if (tutti.some(n => NODI_NON_COMPONIBILI.has(n.tipo))) return out
   const { catene } = pezziECampi(albero, { ...misure, L0: misure.L, H0: misure.H, quote: {} }, larghezze, sezione)
   for (const a of latiAnte(albero, catene, tutti)) {
     const acc = nodi[String(a.nodo.codice)]?.ante
@@ -137,13 +152,14 @@ export function coppieDaCampione(
     for (const [nome, l] of Object.entries(a.lati)) {
       if (!l.bordo.startsWith('?')) out.push([chiaveAnta(l.bordo, l.anta ? codice(l.anta.dxf) : '-'), acc[nome as 'sx' | 'dx' | 'alto' | 'basso']])
     }
-    if (a.k > 1) out.push([chiaveFuga(a.nodo, a.k), acc.fuga])
+    if (a.k > 1) out.push([chiaveFuga(a.nodo, a.k, a.lati.sx.bordo), acc.fuga])
   }
   for (const v of vetriNelleAnte(albero)) {
     if (v.anta.tipo !== 8610 || v.diviso) continue
     const vetro = v.nodo.pezzi.find(p => p.tipo === VETRO && p.reale)
     const pezzi = pezziAnta(v.anta, v.indice)
-    const anta = rettangolo(Object.values(pezzi))
+    // Rettangolo dell'anta dai suoi pezzi (lo zoccolo sta dentro e nel JOB non ha sempre la posizione)
+    const anta = rettangolo(Object.values(pezzi).filter(p => p.tipo !== 8120))
     if (!vetro?.reale || !anta) continue
     for (const [asse, l1, l2] of ASSI) {
       const p1 = pezzi[l1], p2 = pezzi[l2], h1 = tieneIlVetro(v.fermavetri, pezzi, l1), h2 = tieneIlVetro(v.fermavetri, pezzi, l2)
@@ -178,14 +194,29 @@ export function componiAccostamenti(
   albero: NodoStruttura[], misure: { L: number; H: number; L0: number; H0: number; quote: Record<string, number> },
   larghezze: Larghezze, sezione: (dxf: string) => SezioneProfilo | null,
   diz: DizionarioCoppie, nodProfili: CercaNodCoppia, nodVetro: (profilo: string, vetro: string) => { valore: number } | { ambiguo: number[] } | null,
+  /** DXF del vetro scelto in cantiere per il nodo: si compone con quello (il vetro della struttura puo' essere un segnaposto) */
+  vetroScelto: (codiceNodo: string) => string | undefined = () => undefined,
 ): { nodi: Record<string, AccostamentoNodo> } | { mancanti: string[] } {
   const mancanti: string[] = []
   const tutti = tuttiNodi(albero)
   if (tutti.some(n => n.tipo === 8620)) return { mancanti: ['Scorrevole: le ante scorrevoli non si compongono a coppie'] }
   if (tutti.some(n => NODI_NON_COMPONIBILI.has(n.tipo))) return { mancanti: ['Struttura con profili aggiunti (nodi 8781/8782): non si compone a coppie'] }
   const { catene } = pezziECampi(albero, misure, larghezze, sezione)
-  const unico = (k: string): number | 'diversi' | null => {
-    const v = diz[k]
+  const unico = (k: string): number | 'diversi' | null => unicoDi(diz[k])
+  // Piu' chiavi insieme (fuga su qualunque telaio, o del riporto con qualunque anta): conteggi sommati.
+  const unicoFra = (filtro: (k: string) => boolean): number | 'diversi' | null => {
+    const somma: Record<string, number> = {}
+    for (const [k, v] of Object.entries(diz)) if (filtro(k)) for (const [x, n] of Object.entries(v)) somma[x] = (somma[x] ?? 0) + n
+    return Object.keys(somma).length ? unicoDi(somma) : null
+  }
+  // Il riporto da solo vale se almeno due coppie di ante diverse danno lo stesso valore (UP61813: 40,1 con
+  // nove ante); con una coppia sola e' un'ipotesi (ES4303: 44,3 con ES2354 ma 43,9 con ES4337).
+  const fugaDelRiporto = (rip: string, k: string): number | 'diversi' | null => {
+    const chiavi = Object.keys(diz).filter(c => { const p = c.split('|'); return p[0] === 'F' && p[2] === rip && p[4] === k })
+    if (new Set(chiavi.map(c => { const p = c.split('|'); return `${p[1]}|${p[3]}` })).size < 2) return null
+    return unicoFra(c => chiavi.includes(c))
+  }
+  const unicoDi = (v: Record<string, number> | undefined): number | 'diversi' | null => {
     if (!v) return null
     // Valori entro un decimo di millimetro: stesso accostamento (ES4337: 43,8 x 11 e 43,86 x 3), vince il piu' frequente.
     const valori = Object.entries(v).sort((a, b) => b[1] - a[1] || Number(a[0]) - Number(b[0]))
@@ -193,6 +224,21 @@ export function componiAccostamenti(
     if (Math.max(...nums) - Math.min(...nums) > TOLLERANZA_COPPIE) return 'diversi'
     if (valori.length > 1 && valori[0][1] === valori[1][1]) return 'diversi'
     return nums[0]
+  }
+  // Luce per lato: la costante di luce e' la somma dei due lati (UP61877A + UP61877 = 51,5 + 51,5 = 103).
+  // Meta' dalle chiavi simmetriche (p/p), il lato di un profilo che c'e' solo in coppia (zoccolo) per differenza.
+  const latoLuce = new Map<string, number>()
+  const chiaviLuce = Object.keys(diz).filter(k => k.startsWith('S|')).map(k => { const [a, b] = k.split('|')[2].split('/'); return { k, a, b } })
+  for (const { k, a, b } of chiaviLuce) { const s = unico(k); if (a === b && typeof s === 'number') latoLuce.set(a, s / 2) }
+  for (const { k, a, b } of chiaviLuce) {
+    const s = unico(k)
+    if (typeof s !== 'number' || a === b) continue
+    if (!latoLuce.has(a) && latoLuce.has(b)) latoLuce.set(a, s - latoLuce.get(b)!)
+    else if (!latoLuce.has(b) && latoLuce.has(a)) latoLuce.set(b, s - latoLuce.get(a)!)
+  }
+  const luceDaiLati = (p1: PezzoStruttura, p2: PezzoStruttura): number | null => {
+    const a = latoLuce.get(codice(p1.dxf)), b = latoLuce.get(codice(p2.dxf))
+    return a !== undefined && b !== undefined ? tondo(a + b) : null
   }
   const nodi: Record<string, AccostamentoNodo> = {}
   for (const a of latiAnte(albero, catene, tutti)) {
@@ -215,7 +261,12 @@ export function componiAccostamenti(
     const e = { sx: valore(a.lati.sx), dx: valore(a.lati.dx), alto: valore(a.lati.alto), basso: valore(a.lati.basso) }
     let fuga: Esito = { valore: 0 }
     if (a.k > 1) {
-      const f = unico(chiaveFuga(a.nodo, a.k))
+      // Fuga: col telaio, poi la stessa coppia di ante su qualunque telaio, poi il riporto con qualunque anta.
+      const esatta = chiaveFuga(a.nodo, a.k, a.lati.sx.bordo)
+      const [, dx, rip, sx, k] = esatta.split('|')
+      const f = unico(esatta)
+        ?? unicoFra(c => c.startsWith(`F|${dx}|${rip}|${sx}|${k}|`))
+        ?? (rip !== '-' ? fugaDelRiporto(rip, k) : null)
       fuga = typeof f === 'number' ? { valore: f } : { manca: `Fuga fra le ante ${f === 'diversi' ? 'con valori diversi nelle commesse' : 'mai vista nelle commesse'} di FP PRO` }
     }
     const tuttiE = [...Object.values(e), fuga]
@@ -231,8 +282,9 @@ export function componiAccostamenti(
   for (const n of tuttiNodi(conAnte)) { const x = nodi[String(n.codice)]; if (x) n.accostamento = x }
   const geo = pezziECampi(conAnte, misure, larghezze, sezione)
   for (const v of vetriNelleAnte(albero)) {
-    const vetro = v.nodo.pezzi.find(p => p.tipo === VETRO)
-    if (!vetro) continue
+    const pezzoVetro = v.nodo.pezzi.find(p => p.tipo === VETRO)
+    if (!pezzoVetro) continue
+    const vetro = { dxf: (vetroScelto(String(v.nodo.codice)) ?? pezzoVetro.dxf).toUpperCase() }
     if (v.diviso) { mancanti.push('Vetro diviso dentro un\'anta: non si compone a coppie'); continue }
     const zonaAnta = geo.ante.find(x => x.nodo === v.anta.codice && x.indice === v.indice)?.zona
     const zona = geo.zone[v.nodo.codice]
@@ -242,7 +294,7 @@ export function componiAccostamenti(
     for (const [asse, l1, l2] of ASSI) {
       const p1 = pezzi[l1], p2 = pezzi[l2], h1 = tieneIlVetro(v.fermavetri, pezzi, l1), h2 = tieneIlVetro(v.fermavetri, pezzi, l2)
       if (!p1 || !p2 || !h1 || !h2) { mancanti.push('Anta sopra uno zoccolo: il vetro non si compone a coppie'); continue }
-      const s = unico(chiaveLuce(asse, p1, p2))
+      const s = unico(chiaveLuce(asse, p1, p2)) ?? luceDaiLati(p1, p2)
       if (typeof s !== 'number') {
         mancanti.push(`Luce dell'anta ${codice(p1.dxf)}${p1.dxf === p2.dxf ? '' : '/' + codice(p2.dxf)} ${s === 'diversi' ? 'con valori diversi nelle commesse' : 'mai vista nelle commesse'} di FP PRO`)
         continue
@@ -251,7 +303,9 @@ export function componiAccostamenti(
       const nv = [[h1, n1], [h2, n2]] as const
       const errore = nv.find(([, x]) => !x || !('valore' in x))
       if (errore) {
-        mancanti.push(`Coppia ${codice(errore[0].dxf)} + vetro ${codice(vetro.dxf)} ${errore[1] ? 'con valori diversi' : 'assente'} nei NOD di FP PRO`)
+        const fermavetro = !errore[1] && FERMAVETRI.has(errore[0].tipo)
+          ? ': in FP PRO il fermavetro va scelto secondo lo spessore del vetro, controllare fermavetro e vetro della voce' : ''
+        mancanti.push(`Coppia ${codice(errore[0].dxf)} + vetro ${codice(vetro.dxf)} ${errore[1] ? 'con valori diversi' : 'assente'} nei NOD di FP PRO${fermavetro}`)
         continue
       }
       const somma = nv.reduce((t, [, x]) => t + (x as { valore: number }).valore, 0)
@@ -261,7 +315,7 @@ export function componiAccostamenti(
     }
     if (acc.l !== undefined && acc.h !== undefined) {
       const k = String(v.nodo.codice)
-      nodi[k] = { ...nodi[k], riempimento: { l: acc.l, h: acc.h } }
+      nodi[k] = { ...nodi[k], riempimento: { l: acc.l, h: acc.h, vetro: vetro.dxf } }
     }
   }
   if (mancanti.length > 0) return { mancanti: [...new Set(mancanti)] }

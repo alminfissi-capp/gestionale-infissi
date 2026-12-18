@@ -28,7 +28,8 @@ describe('accostamenti di FP PRO', () => {
   it('legge bordi, fuga delle ante e riduzione del vetro dalla commessa calcolata', () => {
     const acc = accostamentiDaCampione(campione(), { L: 1480, H: 2410 }, LARGHEZZE_PREDEFINITE, sezione)
     expect(acc[2].ante).toEqual({ sx: 11.5, dx: 11.5, basso: 11.5, alto: 11.5, fuga: 40.1 })
-    expect(acc[3].riempimento).toEqual({ l: 17, h: 17 })
+    // Col vetro della commessa: e' il riferimento per il NOD (il vetro della struttura puo' essere un segnaposto)
+    expect(acc[3].riempimento).toEqual({ l: 17, h: 17, vetro: 'GLASSES\\33_20_33S+A.DXF' })
   })
 
   it('a un\'altra misura ante e vetri seguono gli stessi accostamenti', () => {

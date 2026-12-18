@@ -52,8 +52,12 @@ export interface PezzoStruttura {
 export interface AccostamentoNodo {
   /** Ante (8610/8620): distanza dei bordi esterni delle ante dai bordi della zona e fuga fra due ante (negativa = sormonto) */
   ante?: { sx: number; dx: number; alto: number; basso: number; fuga: number }
-  /** Riempimento: quanto il vetro/pannello e' piu' piccolo della zona, in larghezza e in altezza */
-  riempimento?: { l: number; h: number }
+  /**
+   * Riempimento: quanto il vetro/pannello e' piu' piccolo della zona, in larghezza e in altezza. vetro =
+   * DXF del riempimento con cui e' stato misurato (quello della commessa, non il segnaposto della
+   * struttura): la trasmittanza ne usa il NOD per risalire alla luce. Assente negli accostamenti letti prima.
+   */
+  riempimento?: { l: number; h: number; vetro?: string }
 }
 
 /** Estremita' di un pezzo: dove si unisce agli altri e con quali sistemi di giunzione (filtri) */
